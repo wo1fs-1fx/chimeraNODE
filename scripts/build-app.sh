@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="$(cat VERSION 2>/dev/null || echo 0.1.0)"
+VERSION="$(cat VERSION 2>/dev/null || echo 0.1.1)"
 CONFIG="${CONFIG:-release}"
 
 swift build -c "$CONFIG" --product ChimeraNodeApp

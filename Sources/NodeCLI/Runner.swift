@@ -3,7 +3,7 @@ import Foundation
 import NodeCore
 import NodeRender
 
-let version = "0.1.0"
+let version = "0.1.1"
 
 /// Sends commands to the running app, or works on the board files when it isn't running.
 final class Runner {

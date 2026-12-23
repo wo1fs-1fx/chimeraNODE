@@ -2,7 +2,7 @@
   <img src="docs/icon.png" width="110" alt="chimeraNODE: Chimera's dot-matrix mark with a green node in the middle">
 </p>
 
-<h1 align="center">chimeraNODE 0.1.0</h1>
+<h1 align="center">chimeraNODE 0.1.1</h1>
 
 <p align="center">
   <b>A spreadsheet you can see.</b><br>
