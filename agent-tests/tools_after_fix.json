@@ -1,0 +1,622 @@
+[
+ {
+  "name": "guide",
+  "description": "Read this first: how chimeraNODE boards work and how to build one people can read at a glance.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "list_boards",
+  "description": "List the boards, and which one is open in the app.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "create_board",
+  "description": "Create a board (returns the existing one if the title is taken).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "description": "What the board is about.",
+     "type": "string"
+    },
+    "summary": {
+     "description": "The board's introduction, 1-3 sentences: people read it first.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "read_board",
+  "description": "Read a board. The outline (the default) is the shortest and has what most jobs need: ids, values, formulas, links, addresses, and the sections in reading order. For one node in full use get_node; to look something up use find_nodes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title. Left out: the board open in the app, else the latest.",
+     "type": "string"
+    },
+    "format": {
+     "description": "json is a third to a half longer than the outline.",
+     "enum": [
+      "outline",
+      "markdown",
+      "json"
+     ],
+     "type": "string"
+    },
+    "detail": {
+     "description": "Full text (the outline cuts it at 240 characters) and, in json, positions, dates and authors.",
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "get_node",
+  "description": "One node in full: all its text, its value and formula, format, address, section, and links both ways.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "description": "The node's id or title.",
+     "type": "string"
+    },
+    "board": {
+     "description": "The board's id or title. Left out: the board open in the app, else the latest.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "find_nodes",
+  "description": "Search titles, text, addresses, tags and table cells. Each match comes with its value, section, address and links.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "description": "What to look for.",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Only this kind of node.",
+     "enum": [
+      "note",
+      "value",
+      "table",
+      "source",
+      "group",
+      "image"
+     ],
+     "type": "string"
+    },
+    "tag": {
+     "description": "Only nodes with this tag.",
+     "type": "string"
+    },
+    "board": {
+     "description": "The board's id or title. Left out: the board open in the app, else the latest.",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "add_nodes",
+  "description": "Add nodes: notes, values with formulas, tables, sources, groups (sections) and images from files, with their links. A node whose title and kind match one that's there updates it instead of duplicating. Leave out x and y; run tidy_board when you're done.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "nodes": {
+     "description": "The nodes to add. Each is an object with these fields, in any order: kind: note, value, table, source, group or image; id: a short name for links and formulas to use (letters, digits, _), otherwise made from the title; title: a short headline (under ~70 characters); body: the detail in 1-4 sentences, where {{expr}} shows a live value with its unit (on a group: the section's introduction); group: the section it goes in, by title or id (made if missing); input: a value's number (\"132\", \"$4.5B\", \"12%\") or formula (\"=a - b\"); format: number, percent, currency, compact or scientific; decimals: how many; unit: \"kWh\"; url: a source's address; file: an image's full path on this computer (it's copied into the board); columns: a table's headings, [\"Region\", \"Sales\"]; rows: a table's rows, [[\"EU\", \"10\"], [\"US\", \"20\"]]; links: [{\"to\": \"id\", \"label\": \"supports\"}]; cites: ids of its sources; tags: [\"risk\"]; color: green, ice, amber, brick, violet, rose or slate.",
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "board",
+    "nodes"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "update_node",
+  "description": "Change a node. Give only what changes; the rest stays as it is.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The node's id or title.",
+     "type": "string"
+    },
+    "title": {
+     "description": "A new headline.",
+     "type": "string"
+    },
+    "body": {
+     "description": "New text, in place of what's there. On a group: the section's introduction.",
+     "type": "string"
+    },
+    "append": {
+     "description": "Text to add after what's there.",
+     "type": "string"
+    },
+    "input": {
+     "description": "A value's number (\"132\", \"$4.5B\", \"12%\") or formula (\"=a - b\").",
+     "type": "string"
+    },
+    "format": {
+     "description": "How a number is shown.",
+     "enum": [
+      "auto",
+      "number",
+      "percent",
+      "currency",
+      "compact",
+      "scientific"
+     ],
+     "type": "string"
+    },
+    "decimals": {
+     "type": "integer"
+    },
+    "unit": {
+     "description": "\"kWh\", \"/kWh\", or a currency sign.",
+     "type": "string"
+    },
+    "url": {
+     "description": "A source's address.",
+     "type": "string"
+    },
+    "file": {
+     "description": "A new picture for an image: its full path on this computer.",
+     "type": "string"
+    },
+    "group": {
+     "description": "The section to move it to, by title or id (made if missing).",
+     "type": "string"
+    },
+    "tags": {
+     "description": "All its tags, in place of the ones there.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "color": {
+     "description": "What it says about the node: green is solid, amber unsure, brick a problem, violet an idea, ice context.",
+     "enum": [
+      "green",
+      "ice",
+      "amber",
+      "brick",
+      "violet",
+      "rose",
+      "slate",
+      "none"
+     ],
+     "type": "string"
+    },
+    "links": {
+     "description": "Links to add: [{\"to\": \"id\", \"label\": \"supports\"}].",
+     "items": {
+      "anyOf": [
+       {
+        "type": "object"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "cites": {
+     "description": "Ids of sources to cite.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "columns": {
+     "description": "All of a table's headings.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "rows": {
+     "description": "All of a table's rows, as lists of cells. set_cells changes single cells.",
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "kind": {
+     "description": "What kind of node it should become.",
+     "enum": [
+      "note",
+      "value",
+      "table",
+      "source",
+      "group",
+      "image"
+     ],
+     "type": "string"
+    },
+    "new_id": {
+     "description": "A new id; links and formulas follow.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "board",
+    "id"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "delete_nodes",
+  "description": "Delete nodes. A group's contents stay unless with_contents is true.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "ids": {
+     "description": "The nodes' ids or titles.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "with_contents": {
+     "description": "Also delete what's inside the groups.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "board",
+    "ids"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "connect",
+  "description": "Link nodes, from → to, with a short label. Formula links are drawn automatically.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "links": {
+     "description": "The links to make, each {\"from\": \"id\", \"to\": \"id\", \"label\": \"supports\"}. Labels: supports, contradicts, cites, shows, causes, leads to…",
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "board",
+    "links"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "disconnect",
+  "description": "Remove the link between two nodes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "from": {
+     "description": "A node's id or title.",
+     "type": "string"
+    },
+    "to": {
+     "description": "The other node's id or title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "board",
+    "from",
+    "to"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "group_nodes",
+  "description": "Put nodes into a group, which is a section of the board (made if it doesn't exist).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "title": {
+     "description": "The section's title.",
+     "type": "string"
+    },
+    "ids": {
+     "description": "The nodes to put in it.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "body": {
+     "description": "The section's introduction, 1-3 sentences: what it shows and why it matters.",
+     "type": "string"
+    },
+    "color": {
+     "description": "The group's colour.",
+     "enum": [
+      "green",
+      "ice",
+      "amber",
+      "brick",
+      "violet",
+      "rose",
+      "slate"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "board",
+    "title",
+    "ids"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "set_cells",
+  "description": "Set table cells, A1 style: {\"B2\": \"=A2*2\"}. Row 1 is the first row under the headings; row 0 is the headings, so {\"B0\": \"Cost\"} renames a column.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "id": {
+     "description": "The table's id or title.",
+     "type": "string"
+    },
+    "cells": {
+     "description": "Cell addresses and what goes in them.",
+     "type": "object"
+    }
+   },
+   "required": [
+    "board",
+    "id",
+    "cells"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "evaluate",
+  "description": "Work out a formula against the board, without changing it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "expr": {
+     "description": "For example SUM(sales.revenue).",
+     "type": "string"
+    },
+    "board": {
+     "description": "The board's id or title. Left out: the board open in the app, else the latest.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "expr"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "tidy_board",
+  "description": "Arrange the board so it reads cleanly (links flow left to right, groups packed, cards in columns), and set the order its sections are read in. Run it after adding a batch of nodes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "order": {
+     "description": "Sections by title or id, in the order to read them. Any you leave out follow in the order they have now.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "direction": {
+     "description": "Which way links flow.",
+     "enum": [
+      "right",
+      "down"
+     ],
+     "type": "string"
+    },
+    "spacing": {
+     "description": "How much room to leave.",
+     "enum": [
+      "tight",
+      "normal",
+      "roomy"
+     ],
+     "type": "string"
+    },
+    "group_by": {
+     "description": "First put ungrouped nodes into groups by their first tag, or by kind.",
+     "enum": [
+      "tag",
+      "kind"
+     ],
+     "type": "string"
+    },
+    "ids": {
+     "description": "Only arrange these.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "board"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "log_activity",
+  "description": "Write a line in the board's activity log, so people see what you're doing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "text": {
+     "description": "For example \"Done: 18 sources, 3 open questions\".",
+     "type": "string"
+    }
+   },
+   "required": [
+    "board",
+    "text"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "batch",
+  "description": "Run several changes to one board in one go: one save, and one undo step for people.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "ops": {
+     "description": "The steps in order, like {\"op\": \"add\", \"nodes\": […]}, {\"op\": \"update\", \"id\": \"x\", \"title\": \"…\"}, {\"op\": \"connect\", \"from\": \"x\", \"to\": \"y\", \"label\": \"supports\"}, {\"op\": \"group\", \"title\": \"…\", \"ids\": […]}, {\"op\": \"delete\", \"ids\": […]}, {\"op\": \"tidy\"}.",
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "atomic": {
+     "description": "Change nothing if any step fails. Otherwise the steps that work are kept.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "board",
+    "ops"
+   ],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "render_board",
+  "description": "A picture of the board (PNG), to check how it looks.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title. Left out: the board open in the app, else the latest.",
+     "type": "string"
+    },
+    "path": {
+     "description": "Where to save the PNG (optional).",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "additionalProperties": true
+  }
+ },
+ {
+  "name": "open_board",
+  "description": "Show a board, or some of its nodes, to the person in the app.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "board": {
+     "description": "The board's id or title.",
+     "type": "string"
+    },
+    "ids": {
+     "description": "Nodes to bring into view and select.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "board"
+   ],
+   "additionalProperties": true
+  }
+ }
+]

@@ -1,0 +1,26 @@
+add_nodes, sources only | as the app sends it (alphabetical): 33 of 36 nodes right, 11 of 12 calls wholly right, board named in 9 of 12
+    first call: {"nodes":[{"body": "28,000 lb carrying capacity.", "group": "Sources", "id": "src31", "kind": "source", "title": "CEG, Terramac RT14 rubber-track carr
+add_nodes, sources only | fields described in words only: 36 of 36 nodes right, 12 of 12 calls wholly right, board named in 8 of 12
+    first call: {"nodes":[{"id": "src31", "kind": "source", "title": "CEG, Terramac RT14 rubber-track carrier", "url": "https://example.org/rt14", "body": "28,000 lb 
+add_nodes, sources only | board first, fields in reading order: 0 of 12 nodes right, 0 of 4 calls wholly right, board named in 4 of 4
+    first call: {"board":"Test","nodes":[{"kind": "source", "id": "src31", "title": "CEG, Terramac RT14 rubber-track carrier", "url": "https://example.org/rt14", "bod
+add_nodes, sources only | in words, and the board required: 108 of 108 nodes right, 36 of 36 calls wholly right, board named in 36 of 36
+    first call: {"board":"Test","nodes":[{"kind": "source", "id": "src31", "title": "CEG, Terramac RT14 rubber-track carrier", "url": "https://example.org/rt14", "bod
+add_nodes, sources only | as the fixed app sends it: 105 of 108 nodes right, 35 of 36 calls wholly right, board named in 36 of 36
+    first call: {"board":"Test","nodes":[{"kind": "source", "id": "src31", "title": "CEG, Terramac RT14 rubber-track carrier", "url": "https://example.org/rt14", "bod
+add_nodes, mixed nodes | as the app sends it (alphabetical): 16 of 40 nodes right, 0 of 8 calls wholly right, board named in 2 of 8
+    first call: {"nodes":[{"group": "Costs", "id": "pack_2023", "input": "$144", "kind": "value", "title": "Pack price 2023", "unit": "/kWh"}, {"cites": ["bnef"], "gr
+add_nodes, mixed nodes | in words, and the board required: 40 of 40 nodes right, 8 of 8 calls wholly right, board named in 8 of 8
+    first call: {"board":"Test","nodes":[{"id": "pack_2023", "title": "Pack price 2023", "kind": "value", "input": "$144", "unit": "/kWh", "group": "Costs"}, {"id": "
+add_nodes, mixed nodes | fields described in words only: 38 of 40 nodes right, 6 of 8 calls wholly right, board named in 7 of 8
+    first call: {"nodes":[{"input": "$144", "kind": "value", "title": "Pack price 2023", "unit": "/kWh", "group": "Costs", "id": "pack_2023"}, {"input": "$115", "kind
+add_nodes, mixed nodes | board first, fields in reading order: 6 of 20 nodes right, 0 of 4 calls wholly right, board named in 4 of 4
+    first call: {"board":"Test","nodes":[{"kind": "value", "id": "pack_2023", "title": "Pack price 2023", "input": "$144", "unit": "/kWh", "group": "Costs"}, {"kind":
+add_nodes, mixed nodes | as the fixed app sends it: 40 of 40 nodes right, 8 of 8 calls wholly right, board named in 8 of 8
+    first call: {"board":"Test","nodes":[{"kind": "value", "id": "pack_2023", "title": "Pack price 2023", "input": "$144", "unit": "/kWh", "group": "Costs"}, {"kind":
+update_node | as the app sends it (only board and id declared): 0 of 8 updates right, 0 of 8 calls wholly right, board named in 1 of 8
+    first call: {"id":"capex_2026","board":"Test","board":"Test","board":"Test","board":"Test","board":"Test","board":"Test","board":"Test","board":"Test","board":"Te
+update_node | with the fields declared: 8 of 8 updates right, 8 of 8 calls wholly right, board named in 8 of 8
+    first call: {"id":"capex_2026","board":"Test","title":"AI capex, 2026","format":"compact"}
+update_node | as the fixed app sends it: 8 of 8 updates right, 8 of 8 calls wholly right, board named in 8 of 8
+    first call: {"board":"Test","id":"capex_2026","title":"AI capex, 2026","format":"compact"}

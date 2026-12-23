@@ -1,0 +1,516 @@
+[
+ {
+  "description": "Read this first: how chimeraNODE boards work and how to build one people can read at a glance.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {},
+   "required": [],
+   "type": "object"
+  },
+  "name": "guide"
+ },
+ {
+  "description": "List the boards.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {},
+   "required": [],
+   "type": "object"
+  },
+  "name": "list_boards"
+ },
+ {
+  "description": "Create a board (returns the existing one if the title is taken).",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "summary": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "type": "object"
+  },
+  "name": "create_board"
+ },
+ {
+  "description": "Read a board as an outline (default), markdown, or json.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "detail": {
+     "type": "boolean"
+    },
+    "format": {
+     "enum": [
+      "outline",
+      "markdown",
+      "json"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "read_board"
+ },
+ {
+  "description": "Add nodes (notes, values with formulas, tables, sources, groups, images from files), with inline links. A node whose title and kind match an existing node updates it instead of duplicating. Leave out x/y; run tidy_board when done.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "nodes": {
+     "items": {
+      "additionalProperties": true,
+      "properties": {
+       "body": {
+        "description": "Detail: 1-4 sentences. {{expr}} shows a live value.",
+        "type": "string"
+       },
+       "cites": {
+        "description": "Source ids this node cites.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "color": {
+        "enum": [
+         "green",
+         "ice",
+         "amber",
+         "brick",
+         "violet",
+         "rose",
+         "slate"
+        ],
+        "type": "string"
+       },
+       "columns": {
+        "description": "Table columns.",
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "decimals": {
+        "type": "integer"
+       },
+       "file": {
+        "description": "image: full path of a picture on this computer (copied into the board).",
+        "type": "string"
+       },
+       "format": {
+        "enum": [
+         "auto",
+         "number",
+         "percent",
+         "currency",
+         "compact",
+         "scientific"
+        ],
+        "type": "string"
+       },
+       "group": {
+        "description": "Group title or id to put it in (made if missing).",
+        "type": "string"
+       },
+       "id": {
+        "description": "An id to refer to it by (letters, digits, _); otherwise made from the title.",
+        "type": "string"
+       },
+       "input": {
+        "description": "Value nodes: a literal (\"132\", \"$4.5B\", \"12%\") or a formula (\"=a - b\").",
+        "type": "string"
+       },
+       "kind": {
+        "enum": [
+         "note",
+         "value",
+         "table",
+         "source",
+         "group",
+         "image"
+        ],
+        "type": "string"
+       },
+       "links": {
+        "description": "Outgoing links: ids, or {to, label}.",
+        "items": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "object"
+          }
+         ]
+        },
+        "type": "array"
+       },
+       "rows": {
+        "description": "Table rows: lists of cells, or objects keyed by column.",
+        "type": "array"
+       },
+       "tags": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "title": {
+        "description": "Short headline (under ~70 characters).",
+        "type": "string"
+       },
+       "unit": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "nodes"
+   ],
+   "type": "object"
+  },
+  "name": "add_nodes"
+ },
+ {
+  "description": "Change a node's fields (title, body, input, url, tags, group, color, format, new_id to rename, append to add text).",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "id": {
+     "description": "Node id or title.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  },
+  "name": "update_node"
+ },
+ {
+  "description": "Delete nodes.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "with_contents": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ids"
+   ],
+   "type": "object"
+  },
+  "name": "delete_nodes"
+ },
+ {
+  "description": "Link nodes, from \u2192 to, with a short label (supports, contradicts, cites, causes, leads to\u2026). Formula links are drawn automatically.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "links": {
+     "items": {
+      "properties": {
+       "from": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "from",
+       "to"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "links"
+   ],
+   "type": "object"
+  },
+  "name": "connect"
+ },
+ {
+  "description": "Remove the link between two nodes.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  },
+  "name": "disconnect"
+ },
+ {
+  "description": "Put nodes into a group (made if it doesn't exist).",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "color": {
+     "type": "string"
+    },
+    "ids": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "title",
+    "ids"
+   ],
+   "type": "object"
+  },
+  "name": "group_nodes"
+ },
+ {
+  "description": "Set table cells, A1 style (row 1 is under the header): {\"B2\": \"=A2*2\"}.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "cells": {
+     "type": "object"
+    },
+    "id": {
+     "description": "The table node.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "name": "set_cells"
+ },
+ {
+  "description": "Work out a formula against the board, e.g. SUM(sales.revenue).",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "expr": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "expr"
+   ],
+   "type": "object"
+  },
+  "name": "evaluate"
+ },
+ {
+  "description": "Search titles, text, urls, tags and table cells.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    },
+    "tag": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "find_nodes"
+ },
+ {
+  "description": "Auto-arrange the board so it reads cleanly (links flow left to right, groups packed, cards in columns). Run after adding a batch of nodes.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "direction": {
+     "enum": [
+      "right",
+      "down"
+     ],
+     "type": "string"
+    },
+    "group_by": {
+     "description": "First put ungrouped nodes into groups by first tag or kind.",
+     "enum": [
+      "tag",
+      "kind"
+     ],
+     "type": "string"
+    },
+    "ids": {
+     "description": "Only arrange these.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "spacing": {
+     "enum": [
+      "tight",
+      "normal",
+      "roomy"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "tidy_board"
+ },
+ {
+  "description": "Write a line in the board's activity log, so people see what you're doing.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "type": "object"
+  },
+  "name": "log_activity"
+ },
+ {
+  "description": "Run several ops in one go (one save, one undo step): ops like {\"op\": \"add\", \"nodes\": [\u2026]}, {\"op\": \"connect\", \u2026}, {\"op\": \"tidy\"}.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "atomic": {
+     "type": "boolean"
+    },
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "ops": {
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "ops"
+   ],
+   "type": "object"
+  },
+  "name": "batch"
+ },
+ {
+  "description": "A picture of the board (PNG), to check how it looks.",
+  "inputSchema": {
+   "additionalProperties": true,
+   "properties": {
+    "board": {
+     "description": "Board id or title (default: the board open in the app, else the latest).",
+     "type": "string"
+    },
+    "path": {
+     "description": "Where to save the PNG (optional).",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "name": "render_board"
+ }
+]
