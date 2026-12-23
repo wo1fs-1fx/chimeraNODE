@@ -115,7 +115,7 @@ like a map of what was found.
 </p> **[AGENTS.md](AGENTS.md)** has the commands, the JSON ops and the rules for
 building boards people can read. `chimeranode guide` prints the short version.
 
-**[agent-tests/](agent-tests/README.md)** has the tool-call tests with a local model (Qwen4 on llama-server), and six rules for
+**[agent-tests/](agent-tests/README.md)** has the tool-call tests with a local model (Qwen4 on llama-server), and eight rules for
 describing tools that came out of them.
 
 The agent API only listens on 127.0.0.1 and needs a token that only you can read; requests from web

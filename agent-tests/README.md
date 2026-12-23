@@ -8,12 +8,12 @@ calls in another app, such as Chimera.
 with 36 GB, and called at `/v1/chat/completions` with `tools`, at a temperature of 1.0. December 2026. Claude's calls
 aren't held to a schema like this, so none of these faults show up when Claude tests a tool.
 
-## Six rules
+## Eight rules
 
 1. **Declare every argument the tool takes.** One that's only mentioned in the description can't be written.
    `update_node` declared `board` and `id` and named the rest in its text. Qwen4 knew what it wanted to change, but
    sent `{"id":"capex_2026","board":"Test","board":"Test",…` until it was cut off, or a call with nothing in it. In a
-   real job all 13 of its calls to that tool arrived empty.
+   real job all 13 of its calls to that tool arrived empty, 6 of them in the first request.
 2. **Don't declare the fields of objects inside a list.** Give the item no `properties` and describe the fields in
    words. Declared fields have to come in the order they're declared. One written out of turn can't use its own name,
    so it arrived as `input2`, `body_` or `kind ` and the app dropped it. A better order doesn't help: any order breaks
@@ -26,10 +26,16 @@ aren't held to a schema like this, so none of these faults show up when Claude t
 5. **Don't let one bad item cost the whole call.** One link to a node that didn't exist yet refused everything sent
    with it: two calls of about 3,850 tokens each in one job, a minute and a half of writing. Now the rest is kept and
    the reply lists the links still to make. The same goes for a picture that can't be found, or a change to a node that
-   isn't there.
+   isn't there. Let the steps of a batch come in any order too: Qwen4 sent links ahead of the nodes they go to.
 6. **Make the short form of a big result the default, and say that it's shorter.** Reading a 161-node board as JSON took
    59,019 tokens, and Qwen4 chose JSON for 5 of its 9 reads. Without spacing, positions and dates it takes 19,257. The
    plain outline takes 14,212.
+7. **Don't leave to the guide what the tool can do itself.** The guide said that a live value in a text brings its own
+   unit, and showed the wrong way as a warning: `not "{{mats}} mats"`. Qwen4 read it and still wrote the unit again after
+   11 of 24 values ("1,320 mats mats"). Now the app leaves the second one out.
+8. **Let the reply name what doesn't work.** Qwen4 sent `41*400` without the `=`, so the formula that added it up had an
+   error. The reply was a plain "Added 23", and it found out six calls later, when it read the whole board. Now the
+   reply to the call itself names both.
 
 `"additionalProperties": true` is not a way round rules 1 and 2. The old tools had it in both places. It didn't let
 undeclared arguments through, and inside lists it's probably what let the mangled names through.
@@ -60,6 +66,28 @@ eight, each with its own seed.
 **Why it happens.** llama-server holds the model to a grammar made from the tool's schema, so it can only write what the
 schema allows. That a tool's own arguments may come in any order, while the fields inside a list may not, is what these
 tests measured. llama.cpp's own notes (`grammars/README.md`) don't mention it, so check it again after updating llama-server.
+
+## A whole job, before and after
+
+The same request to the same model, with the app's real tools (`qwen_node.py`): turn a 12-page PDF brief with 14 pictures
+and 59 sources into a board.
+
+| | Before | After |
+|---|---|---|
+| Tool calls | 90 | 43 |
+| Tokens written | 62,714 | 35,661 |
+| Minutes answering | 27 | 10 |
+| `update_node` calls that arrived empty | 6 of 6 | 0 of 1 |
+| Pictures linked to at least two notes or numbers | 1 of 14 | 14 of 14 |
+| Sections with an introduction | 0 of 15 | 8 of 8 |
+| Facts from the brief on the board | 104 of 105 | 102 of 105 |
+| Facts linked to the right source | 65 of 74 | 64 of 74 |
+| Web addresses copied exactly | 56 of 59 | 55 of 59 |
+
+The better tools, and a guide that says how people read a board, made Qwen4 quicker and the board better organised. They
+didn't make it more accurate. These are single runs, and part of the time of "Before" went on reading a long conversation
+again. Rules 7 and 8 come from the run called "After", so it didn't have them yet. Its calls, played back against the app with
+both rules in place, gave no doubled units, and the reply named the broken total at once.
 
 ## For tests against Chimera's engines
 
