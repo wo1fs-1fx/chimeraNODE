@@ -184,3 +184,11 @@ does exactly what the same change would do in the app.
 
 The look is Chimera's: machined graphite, brushed silver, the Archivo typeface, and the LED dot-matrix
 mark, with green in place of ChimeraLink's ice.
+
+## License
+
+chimeraNODE is released under the [MIT License](LICENSE).
+
+The MIT License covers chimeraNODE's code and documentation. It grants no rights to the Chimera and
+chimeraNODE names, the mark, the icons or other branding, and a fork uses its own name and icon. The Archivo
+font keeps its own license, the [SIL Open Font License 1.1](Resources/Archivo-OFL.txt).
