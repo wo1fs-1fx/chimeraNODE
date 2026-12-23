@@ -173,6 +173,8 @@ public final class CommandEngine {
         var updated: [String] = []
         var removed: [String] = []
         var linked: [String] = []
+        /// Links the reply said were waiting for their nodes, and have been made since.
+        var linkedLater: [String] = []
         var unlinked: [String] = []
         var notes: [String] = []
         var warnings: [String] = []
@@ -207,8 +209,10 @@ public final class CommandEngine {
         var unplaced: [String] = []
         /// Group nodes this command made.
         var newGroups: Set<String> = []
-        /// Links to a node that isn't there (yet): tried again once every step has run.
+        /// Links to a node that isn't there (yet): tried again before each step, and once every step has run.
         var waiting: [Waiting] = []
+        /// The batch has steps after this one, which may add a node that isn't there yet.
+        var moreToCome = false
         /// The batch asked for all or nothing, so a node that can't be made is an error rather than a note.
         var strict = false
     }
@@ -218,6 +222,10 @@ public final class CommandEngine {
         var from: String
         var to: String
         var label: String?
+        /// The reply says it's waiting, so it also has to say when it's made.
+        var said = false
+
+        var text: String { "\(from) → \(to)" + (label.map { " (\($0))" } ?? "") }
     }
 
     // MARK: Entry
@@ -423,6 +431,8 @@ public final class CommandEngine {
             }
         }
         for (k, step) in steps.enumerated() {
+            ctx.waiting = settle(&ctx)
+            ctx.moreToCome = k + 1 < steps.count
             let saved = ctx
             do {
                 try checkBoard(step)
@@ -453,15 +463,19 @@ public final class CommandEngine {
             board.updated = Date()
             if let line = ctx.report.logText { board.log(actor, line) }
             if ctx.report.changes != "no changes" { board.log(actor, ctx.report.changes) }
-            board.stampResults(Calculator(board: board))
+            let calc = Calculator(board: board)
+            ctx.report.warnings += complaints(calc, about: Set(ctx.report.added + ctx.report.updated), since: previous)
+            board.stampResults(calc)
             try host.saveBoard(board, previous: previous, actor: actor, summary: ctx.report.summary)
         }
         var msg = messages.joined(separator: "\n")
         if !failures.isEmpty { msg += "\n\(failures.count) step\(failures.count == 1 ? "" : "s") failed; the rest were saved." }
+        let later = ctx.report.linkedLater
+        if !later.isEmpty { msg += "\nLinked \(later.count) once \(later.count == 1 ? "its node was" : "their nodes were") there: \(later.joined(separator: "; "))." }
         if !unmade.isEmpty {
-            let list = unmade.map { w in "\(w.from) → \(w.to)" + (w.label.map { " (\($0))" } ?? "")
+            let list = unmade.map { w in w.text
                 // A few may be mistyped; many are nodes still to come.
-                + (unmade.count <= 5 ? hint(ctx.board.resolve(w.from) == nil ? w.from : w.to, ctx.board) : "") }
+                + (unmade.count <= 5 ? hint(ctx.board.resolve(w.from) == nil ? w.from : w.to, ctx.board, slips: true) : "") }
             msg += "\nNot linked, because one end isn't on the board: \(list.joined(separator: "; ")). The rest was saved. Once it's there, make \(unmade.count == 1 ? "this link" : "these links") with connect."
         }
         if ctx.report.added.count >= 6 && !ops.contains("tidy") && board.nodes.count > 8 {
@@ -475,6 +489,17 @@ public final class CommandEngine {
         data["revision"] = .num(board.revision)
         return CommandResult(ok: failures.isEmpty || failures.count < steps.count, message: msg, board: id, data: .object(data),
                              warnings: ctx.report.warnings + failures)
+    }
+
+    /// The formulas that don't work out: those of the nodes a command touched, and any it broke elsewhere. An agent
+    /// should hear it now, not when it next reads the board.
+    func complaints(_ calc: Calculator, about touched: Set<String>, since previous: Board) -> [String] {
+        func all(_ c: Calculator) -> [(id: String, text: String)] { c.board.nodes.compactMap { n in c.complaint(n).map { (n.id, "\(n.id): \($0)") } } }
+        let now = all(calc)
+        guard !now.isEmpty else { return [] }
+        let before = Set(all(Calculator(board: previous)).map(\.text))
+        let new = now.filter { touched.contains($0.id) || !before.contains($0.text) }.map(\.text)
+        return new.prefix(8) + (new.count > 8 ? ["\(new.count - 8) more don't work out: read_board lists them under Problems"] : [])
     }
 
     func sizer(_ board: Board) -> (Node) -> Size {
@@ -740,6 +765,11 @@ public final class CommandEngine {
             case .null: n.input = nil
             default: break
             }
+            // "41*400" is only text until it starts with "=". Say so, or what adds it up fails for no clear reason.
+            if n.kind == .value, let raw = n.input?.trimmingCharacters(in: .whitespacesAndNewlines), raw.contains("*"), !raw.hasPrefix("="),
+               Literal.number(raw) == nil, case .success = Formula.parse(raw) {
+                ctx.report.warnings.append("\(n.id): \(raw) is kept as text. To work it out, start it with =: \"=\(raw)\"")
+            }
         }
         if let u = s.first("url", "href", "source_url", "link_url"), let url = u.text { n.url = url.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let u = s["link"], case .string(let url) = u, url.contains("://") || url.hasPrefix("www.") { n.url = url }
@@ -963,21 +993,22 @@ public final class CommandEngine {
         try link(from: a, to: b, label: label, &ctx)
     }
 
-    /// Makes the links that were waiting. Gives back those with an end that never came.
+    /// Makes the links that were waiting and now have both ends. Gives back the others.
     func settle(_ ctx: inout Context) -> [Waiting] {
         let waiting = ctx.waiting
         ctx.waiting = []
         return waiting.filter { w in
             guard missing(w.from, w.to, ctx.board) == nil else { return true }
             _ = try? link(from: w.from, to: w.to, label: w.label, &ctx)
+            if w.said { ctx.report.linkedLater.append(w.text) }
             return false
         }
     }
 
     /// Why two nodes can't be linked: one isn't there.
     func missing(_ a: String, _ b: String, _ board: Board) -> String? {
-        if board.resolve(a) == nil { return "no node '\(a)' to link from" + hint(a, board) }
-        if board.resolve(b) == nil { return "no node '\(b)' to link to" + hint(b, board) }
+        if board.resolve(a) == nil { return "no node '\(a)' to link from" + hint(a, board, slips: true) }
+        if board.resolve(b) == nil { return "no node '\(b)' to link to" + hint(b, board, slips: true) }
         return nil
     }
 
@@ -997,8 +1028,8 @@ public final class CommandEngine {
         return e.id
     }
 
-    func hint(_ ref: String, _ board: Board) -> String {
-        let s = board.suggestions(for: ref)
+    func hint(_ ref: String, _ board: Board, slips: Bool = false) -> String {
+        let s = board.suggestions(for: ref, slips: slips)
         return s.isEmpty ? "" : " (did you mean \(s.map { "'\($0)'" }.joined(separator: " or "))?)"
     }
 
@@ -1098,11 +1129,8 @@ public final class CommandEngine {
                 ctx.board.nodes[i].group = ctx.board.node(g)?.group
             }
         }
-        let calcBefore = Calculator(board: ctx.board)
-        let dependents = ctx.board.nodes.filter { n in !ids.contains(n.id) && (calcBefore.references[n.id] ?? []).contains(where: ids.contains) }.map(\.id)
         ctx.board.removeNodes(ids)
         ctx.report.removed += ids.sorted()
-        if !dependents.isEmpty { ctx.report.warnings.append("formulas in \(dependents.joined(separator: ", ")) used deleted nodes and now show #REF!") }
         return "Deleted \(ids.count): \(ids.sorted().joined(separator: ", "))."
     }
 
@@ -1120,15 +1148,22 @@ public final class CommandEngine {
             guard let tos = req.first("to", "target", "b")?.strings, !tos.isEmpty else { throw CommandError("connect needs to") }
             for t in tos { pairs.append((f, t, label)) }
         }
-        var made: [String] = []
+        guard !pairs.isEmpty else { throw CommandError("connect needs from and to, or links: [{\"from\": \"…\", \"to\": \"…\"}]") }
+        var made: [String] = [], later = 0
         for (f, t, l) in pairs {
-            guard let a = ctx.board.resolve(f), let b = ctx.board.resolve(t) else { ctx.waiting.append(Waiting(from: f, to: t, label: l)); continue }
+            guard let a = ctx.board.resolve(f), let b = ctx.board.resolve(t) else {
+                ctx.waiting.append(Waiting(from: f, to: t, label: l, said: ctx.moreToCome))
+                later += 1
+                continue
+            }
+            if a.id == b.id, pairs.count > 1, !ctx.strict { ctx.report.warnings.append("\(a.id) can't link to itself, so that link was left out"); continue }
             try link(from: f, to: t, label: l, &ctx)
             made.append("\(a.id) → \(b.id)\(l.map { " (\($0))" } ?? "")")
         }
-        // One that can't be made doesn't hold up the others, but when none can, it has failed.
-        if made.isEmpty, !pairs.isEmpty { throw CommandError(pairs.prefix(8).compactMap { missing($0.0, $0.1, ctx.board) }.joined(separator: "; ")) }
-        return "Linked \(made.count): \(made.joined(separator: "; "))."
+        // One that can't be made doesn't hold up the others. When none can, it has failed, unless a later step may add its node.
+        if made.isEmpty, later > 0, !ctx.moreToCome { throw CommandError(pairs.prefix(8).compactMap { missing($0.0, $0.1, ctx.board) }.joined(separator: "; ")) }
+        let wait = later > 0 && ctx.moreToCome ? " \(later) \(later == 1 ? "link waits for its node" : "links wait for their nodes")." : ""
+        return made.isEmpty && !wait.isEmpty ? String(wait.dropFirst()) : "Linked \(made.count)\(made.isEmpty ? "" : ": " + made.joined(separator: "; ")).\(wait)"
     }
 
     func opDisconnect(_ req: JSON, _ ctx: inout Context) throws -> String {
@@ -1240,14 +1275,16 @@ public final class CommandEngine {
         if let o = req["cells"]?.object { cells = o.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 } }
         else if let a = req.first("cell", "address", "at")?.text, let v = req.first("input", "value", "formula") { cells = [(a, v)] }
         guard !cells.isEmpty else { throw CommandError("set_cells needs cells: {\"B2\": \"=A2*2\"}") }
-        for (addr, v) in cells {
-            var pos = TableData.parseAddress(addr)
-            if pos == nil {
-                // "Revenue3": a column by name and a row number. Row 0 is the headings: "B0", "Revenue0".
-                let letters = String(addr.prefix { !$0.isNumber }), digits = addr.drop { !$0.isNumber }
-                if let r = Int(digits), !letters.isEmpty, let c = (r == 0 ? TableData.columnIndex(letters) : nil) ?? t.column(named: letters) { pos = (r - 1, c) }
+        // Every address means the table as it is now, also when the same call renames the heading it uses.
+        let places = try cells.map { addr, v in
+            guard let p = t.address(addr) else { throw CommandError("bad cell address '\(addr)' (use A1 style: column letter, row number; row 1 is under the headings, row 0 is the headings)") }
+            return (addr, p, v)
+        }
+        for (addr, p, v) in places {
+            // A mistyped row number would fill the table with empty rows up to it: a billion of them freeze the app.
+            guard p.row < t.rowCount + 1_000, p.col < t.columnCount + 100 else {
+                throw CommandError("\(addr) is far outside \(ctx.board.nodes[i].id), which has \(t.columnCount) columns and \(t.rowCount) rows (add_rows adds rows at the end)")
             }
-            guard let p = pos else { throw CommandError("bad cell address '\(addr)' (use A1 style: column letter, row number; row 1 is under the headings, row 0 is the headings)") }
             var text = cellText(v)
             if p.row < 0 {
                 while t.columns.count <= p.col { t.columns.append(TableData.columnName(t.columns.count)) }

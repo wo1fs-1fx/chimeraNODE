@@ -359,7 +359,7 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     #expect(h.boards["b"]!.edges.count == 3)
     // One bad link among several in connect; then only bad ones.
     let c = e.run(["op": "connect", "board": "b", "links": [["from": "facts", "to": "src_1"], ["from": "facts", "to": "src_3"]]])
-    #expect(c.ok && c.message.contains("Linked 1") && c.message.contains("facts → src_3 (did you mean"), "\(c.message)")
+    #expect(c.ok && c.message.contains("Linked 1") && c.message.contains("facts → src_3.") && !c.message.contains("did you mean"), "\(c.message)")   // src_1 is another source, not a slip
     let none = e.run(["op": "connect", "board": "b", "links": [["from": "facts", "to": "src_8"], ["from": "nobody", "to": "facts"]]])
     #expect(!none.ok && none.message.contains("no node 'src_8' to link to") && none.message.contains("no node 'nobody' to link from"), "\(none.message)")
     // A change that comes with a bad link is kept; a bad link alone is an error.
@@ -371,6 +371,112 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     let before = h.boards["b"]!
     let a = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "add", "title": "New", "links": ["nowhere"]]]])
     #expect(!a.ok && h.boards["b"]! == before)
+}
+
+@Test func connectWaitsForNodesThatLaterStepsAdd() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    _ = e.run(["op": "add", "board": "b", "id": "road", "title": "Road"])
+    func links() -> Set<String> { Set(h.boards["b"]!.edges.map { "\($0.from)>\($0.to) \($0.label ?? "")" }) }
+    // The way Qwen4 sent it: the links first, then the nodes.
+    let r = e.run(["op": "batch", "board": "b", "ops": [
+        ["op": "connect", "links": [["from": "road", "to": "runner", "label": "leads to"], ["from": "road", "to": "never", "label": "leads to"], ["from": "road", "to": "footer"]]],
+        ["op": "add", "nodes": [["id": "runner", "title": "Runner"], ["id": "footer", "title": "Footer"]]],
+        ["op": "tidy"],
+    ]])
+    #expect(r.ok && !r.message.contains("FAILED") && r.warnings.isEmpty, "\(r.message) \(r.warnings)")
+    #expect(r.message.contains("1. 3 links wait for their nodes."), "\(r.message)")
+    #expect(r.message.contains("Linked 2 once their nodes were there: road → runner (leads to); road → footer."), "\(r.message)")
+    #expect(r.message.contains("Not linked") && r.message.contains("road → never (leads to)") && r.data["not_linked"]?.array?.count == 1, "\(r.message)")
+    #expect(links() == ["road>runner leads to", "road>footer "])
+    // Tidy came after the links, so it could use them: what the road leads to is beside it, not under it.
+    let b = h.boards["b"]!
+    #expect(b.node("runner")!.x > b.node("road")!.x && b.node("footer")!.x > b.node("road")!.x)
+    // A hint only for a likely slip: another machine's node isn't what was meant.
+    let ahead = e.run(["op": "add", "board": "b", "id": "note", "title": "Note", "links": ["bunner", "runnr", "runner_2"]])
+    #expect(ahead.ok && ahead.message.contains("note → bunner; note → runnr (did you mean 'runner'?); note → runner_2."), "\(ahead.message)")
+    // With no step to come it fails as before, on its own and as the last step.
+    let alone = e.run(["op": "connect", "board": "b", "from": "road", "to": "nowhere"])
+    #expect(!alone.ok && alone.message.contains("no node 'nowhere' to link to"), "\(alone.message)")
+    let last = e.run(["op": "batch", "board": "b", "ops": [["op": "add", "id": "x", "title": "X"], ["op": "connect", "from": "x", "to": "nowhere"]]])
+    #expect(last.ok && last.message.contains("2. FAILED: no node 'nowhere' to link to") && !last.message.contains("Not linked"), "\(last.message)")
+    let all = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "connect", "from": "x", "to": "nowhere"], ["op": "add", "id": "y", "title": "Y"]]])
+    #expect(!all.ok && all.message.contains("nothing was changed") && h.boards["b"]!.node("y") == nil, "\(all.message)")
+    // A link from a node to itself is left out, and an empty list is an error.
+    let own = e.run(["op": "connect", "board": "b", "links": [["from": "x", "to": "x"], ["from": "x", "to": "road"]]])
+    #expect(own.ok && own.message == "Linked 1: x → road." && own.warnings.contains { $0.contains("x can't link to itself") }, "\(own.message) \(own.warnings)")
+    #expect(!e.run(["op": "connect", "board": "b", "links": []]).ok)
+}
+
+@Test func aReplySaysWhichFormulasDontWorkOut() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    let r = e.run(["op": "add", "board": "b", "nodes": [
+        ["kind": "value", "id": "one_way", "input": "41*400", "unit": "ft"],
+        ["kind": "value", "id": "total", "input": "=one_way + 8400"],
+        ["kind": "value", "id": "typo", "input": "=one_wayy * 2"],
+        ["kind": "note", "id": "said", "title": "Said", "body": "In all {{totl}}."],
+        ["kind": "value", "id": "size", "input": "10*20 ft"],
+        ["kind": "value", "id": "fine", "input": "=2*3"],
+    ]])
+    #expect(r.ok && r.warnings.contains("one_way: 41*400 is kept as text. To work it out, start it with =: \"=41*400\""), "\(r.warnings)")
+    #expect(r.warnings.contains { $0.hasPrefix("total: #VALUE!") && $0.contains("41*400") }, "\(r.warnings)")
+    #expect(r.warnings.contains { $0.hasPrefix("typo: #REF! no node named 'one_wayy' (did you mean 'one_way'?)") }, "\(r.warnings)")
+    #expect(r.warnings.contains("said: unknown names totl") && r.warnings.count == 4, "\(r.warnings)")
+    // Changing something else doesn't bring them up again, putting one right clears it, and breaking one says so.
+    #expect(e.run(["op": "update", "board": "b", "id": "fine", "title": "Fine"]).warnings.isEmpty)
+    #expect(e.run(["op": "update", "board": "b", "id": "one_way", "input": "=41*400"]).warnings.isEmpty)
+    #expect(Calculator(board: h.boards["b"]!).display(h.boards["b"]!.node("total")!) == "24,800")
+    let gone = e.run(["op": "delete", "board": "b", "ids": ["one_way"]])
+    #expect(gone.ok && gone.warnings.contains { $0.hasPrefix("total: #REF! no node named 'one_way'") }, "\(gone.warnings)")
+    let still = e.run(["op": "update", "board": "b", "id": "total", "input": "=one_way*/2"])
+    #expect(still.ok && still.warnings.contains { $0.hasPrefix("total: #PARSE!") }, "\(still.warnings)")
+}
+
+@Test func aCellFarOutsideTheTableIsRefused() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    _ = e.run(["op": "add", "board": "b", "kind": "table", "id": "t", "title": "T", "columns": ["A", "Qty"], "rows": [["1", "2"]]])
+    for far in ["A999999999", "Qty999999999", "A100000", "ZZZ1"] {
+        let r = e.run(["op": "set_cells", "board": "b", "id": "t", "cells": .object([far: "x"])])
+        #expect(!r.ok && r.message.contains("\(far) is far outside t, which has 2 columns and 1 rows"), "\(r.message)")
+    }
+    #expect(h.boards["b"]!.node("t")!.table!.rowCount == 1)
+    // "Qty3" is the column called Qty, not column QTY, 12,000 columns away. "$B$2" and "C5" are as in Excel.
+    #expect(e.run(["op": "set_cells", "board": "b", "id": "t", "cells": ["C5": "x", "Qty3": "7", "$B$2": "5", "Qty0": "Quantity"]]).ok)
+    let t = h.boards["b"]!.node("t")!.table!
+    func result(_ x: String) -> Value { Calculator(board: h.boards["b"]!).evaluate(expression: x) }
+    #expect(result("t.B3") == .number(7) && result("t.Quantity3") == .number(7) && result("SUM(t.B1:B9)") == .number(14) && result("t.ZZ9") == .empty)
+    #expect(result("t.B0").isError && result("t.Nope3").isError)
+    #expect(t.columns == ["A", "Quantity", "C"] && t.rows == [["1", "2", ""], ["", "5", ""], ["", "7", ""], ["", "", ""], ["", "", "x"]], "\(t)")
+}
+
+@Test func aUnitTheTextSaysIsntSaidTwice() {
+    var b = Board(id: "b", title: "B")
+    for (id, input, unit) in [("mats", "=5280/4", "mats"), ("road", "16", "ft"), ("depth", "12-18", "in"), ("price", "$115", "/kWh"), ("cost", "$540", ""),
+                              ("share", "59%", ""), ("area", "5000", "m²"), ("typed", "28,000 lb", ""), ("later", "TBD", "ft"), ("both", "3–4", "structures")] {
+        var n = Node(id: id, kind: .value, title: id)
+        n.input = input
+        n.unit = unit.isEmpty ? nil : unit
+        b.nodes.append(n)
+    }
+    b.nodes.append(Node(id: "n", kind: .note, title: "N"))
+    let calc = Calculator(board: b)
+    func say(_ text: String) -> String { calc.renderText(text, in: b.node("n")!) }
+    #expect(say("Laid {{mats}} mats.") == "Laid 1,320 mats.")
+    #expect(say("Laid {{mats}}, or {{mats}} Mats") == "Laid 1,320 mats, or 1,320 Mats")
+    #expect(say("{{mats}} mat trucks; {{typed}} lbs") == "1,320 mat trucks; 28,000 lbs")
+    #expect(say("a {{road}}-ft road, {{road}} ft wide") == "a 16-ft road, 16 ft wide")
+    #expect(say("{{price}} /kWh, ${{cost}} a mat, {{share}}% of them") == "$115 /kWh, $540 a mat, 59% of them")
+    #expect(say("{{area}} m² of grid") == "5,000 m² of grid" || say("{{area}} m² of grid") == "5000 m² of grid")
+    #expect(say("{{road * 2}} ft") == "32 ft")
+    // Not the unit again: another word, a dash, or a word that only looks like it.
+    #expect(say("{{mats}} matter") == "1,320 mats matter" && say("{{mats}} - mats are wood") == "1,320 mats - mats are wood")
+    #expect(say("moved {{depth}} in two days") == "moved 12-18 in in two days")
+    #expect(say("at {{depth}} in depth, {{depth}} in deep; {{depth}} in.") == "at 12-18 in depth, 12-18 in deep; 12-18 in.")
+    #expect(say("{{road}} feet, {{cost}}") == "16 ft feet, $540")
+    // A range has its unit; words don't get one.
+    #expect(say("{{depth}} deep, {{both}} a mile, {{later}}") == "12-18 in deep, 3–4 structures a mile, TBD")
 }
 
 @Test func oneBadNodeDoesntCostTheOthers() {

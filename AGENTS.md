@@ -147,8 +147,8 @@ as compact is `$725B`, and `"$115"` as currency with the unit `/kWh` is `$115/kW
 - Excel functions (SUM, AVERAGE, ROUND, IF, IFERROR, SUMIF, COUNTIF, XLOOKUP, TEXT, …) plus
   `CHANGE(old, new)` and `CAGR(start, end, years)`. Lists (columns, ranges, groups) work like Excel
   ranges; arithmetic on two lists goes element by element (`=SUMPRODUCT(t.price, t.qty)`).
-- `{{expression}}` in a note's body shows a live value, unit included: `"Payback is {{payback}}."` (so
-  `"laid {{mats}}"`, not `"{{mats}} mats"`).
+- `{{expression}}` in a note's body shows a live value, unit included: `"Payback is {{payback}}."`
+- The reply to each change lists the formulas that don't work out.
 - The app draws formula links (green wires) by itself. Don't also `connect` them.
 - `evaluate` works out any expression against a board without changing it.
 

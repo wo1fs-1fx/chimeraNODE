@@ -55,11 +55,7 @@ public enum Export {
             if !groups.isEmpty { out += "\n## Not in a group\n" } else { out += "\n" }
             for n in loose { out += outlineLine(n, board: board, calc: calc, detail: detail, indent: "") }
         }
-        let problems = board.nodes.compactMap { n -> String? in
-            if let p = calc.problem(n) { return "- \(n.id): \(p.code) \(p.message)" }
-            if let u = calc.unknownNames[n.id], !u.isEmpty { return "- \(n.id): unknown names \(u.joined(separator: ", "))" }
-            return nil
-        }
+        let problems = board.nodes.compactMap { n in calc.complaint(n).map { "- \(n.id): \($0)" } }
         if !problems.isEmpty { out += "\n## Problems\n" + problems.joined(separator: "\n") + "\n" }
         return out
     }

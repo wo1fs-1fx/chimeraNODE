@@ -293,6 +293,7 @@ func engine() -> (CommandEngine, MemoryHost) {
     let before = h.saves
     let r = e.run(["op": "batch", "board": "b", "ops": [
         ["op": "add", "title": "One"],
+        ["op": "update", "id": "missing", "title": "?"],
         ["op": "connect", "from": "one", "to": "missing"],
         ["op": "add", "title": "Two"],
         ["op": "log", "text": "Working"],
@@ -301,6 +302,7 @@ func engine() -> (CommandEngine, MemoryHost) {
     #expect(h.saves == before + 1)
     #expect(h.boards["b"]!.nodes.count == 2)
     #expect(r.warnings.contains { $0.contains("step 2") })
+    #expect(r.message.contains("Not linked") && r.message.contains("one → missing"), "\(r.message)")
     let atomic = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "add", "title": "Three"], ["op": "delete", "ids": ["nope"]]]])
     #expect(!atomic.ok)
     #expect(h.boards["b"]!.nodes.count == 2)

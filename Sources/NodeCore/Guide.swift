@@ -41,9 +41,9 @@ public enum Guide {
       IFERROR AND OR SUMIF COUNTIF AVERAGEIF XLOOKUP INDEX MATCH TEXT CONCAT LEN … plus
       CHANGE(old, new) and CAGR(start, end, years).
     - The app draws formula links by itself: don't also connect them by hand.
-    - {{expression}} inside a note's body shows a live value, unit included: "Crews laid {{mats}}",
-      not "{{mats}} mats".
-    - Errors explain themselves: #REF! no node named 'revnue' (did you mean 'revenue'?).
+    - {{expression}} inside a note's body shows a live value, unit included: "Crews laid {{mats}}".
+    - Errors explain themselves: #REF! no node named 'revnue' (did you mean 'revenue'?). The reply to
+      each change lists the formulas that don't work out.
 
     LINKS
     connect from → to with a short label: supports, contradicts, cites, causes, leads to,

@@ -103,7 +103,8 @@ public final class Calculator {
         case .table:
             guard let t = n.table else { v = .list([]); break }
             var out: [Value] = []
-            for r in 0..<t.rowCount { for c in 0..<t.columnCount { out.append(cell(i, r, c)) } }
+            let columns = t.columnCount
+            for r in 0..<t.rowCount { for c in 0..<columns { out.append(cell(i, r, c)) } }
             v = .list(out)
         case .group:
             v = .list(groupMembers(i).map { value(at: $0) })
@@ -126,7 +127,7 @@ public final class Calculator {
     /// A table cell's value (0-based row and column).
     public func cell(_ i: Int, _ r: Int, _ c: Int) -> Value {
         guard i >= 0, i < board.nodes.count, let t = board.nodes[i].table else { return .error(.ref("not a table")) }
-        guard r >= 0, c >= 0, r < t.rowCount, c < t.columnCount else { return .empty }
+        guard r >= 0, c >= 0, r < t.rowCount, c < t.rows[r].count else { return .empty }
         let key = CellKey(node: i, row: r, col: c)
         if let v = cellValues[key] { return v }
         if visiting.contains(key) {
@@ -157,7 +158,8 @@ public final class Calculator {
         for i in board.nodes.indices {
             _ = value(at: i)
             if let t = board.nodes[i].table {
-                for r in 0..<t.rowCount { for c in 0..<t.columnCount { _ = cell(i, r, c) } }
+                let columns = t.columnCount
+                for r in 0..<t.rowCount { for c in 0..<columns { _ = cell(i, r, c) } }
             }
         }
     }
@@ -172,9 +174,12 @@ public final class Calculator {
         if n.kind == .value, !n.isFormula {
             let raw = n.input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let unit = n.unit?.trimmingCharacters(in: .whitespaces).nilIfEmpty
-            if format == .auto, n.decimals == nil {
+            var isText = false
+            if case .text = value(at: i) { isText = true }
+            if isText || (format == .auto && n.decimals == nil) {
                 if raw.isEmpty { return "—" }
-                if let u = unit, !raw.lowercased().hasSuffix(u.lowercased()), case .number = value(at: i) { return Display.withUnit(raw, u) }
+                // A range takes its unit too ("12-18 in"); words don't ("TBD").
+                if let u = unit, !raw.lowercased().hasSuffix(u.lowercased()), raw.last?.isNumber == true || !isText { return Display.withUnit(raw, u) }
                 return raw
             }
             // Typed, then given a format or decimals: what was typed around the number stays ("$725B" compact is $725B).
@@ -208,9 +213,16 @@ public final class Calculator {
             } else {
                 shown = Display.string(evaluate(trimmed, scope))
             }
-            result.replaceSubrange(p.range, with: shown)
+            result.replaceSubrange(p.range, with: Display.inSentence(shown, before: text[..<p.range.lowerBound], after: text[p.range.upperBound...]))
         }
         return result
+    }
+
+    /// What doesn't work out in a node, in words: its error, or the names in it that match no node.
+    public func complaint(_ n: Node) -> String? {
+        if let p = problem(n) { return "\(p.code) \(p.message)" }
+        if let u = unknownNames[n.id], !u.isEmpty { return "unknown names \(u.joined(separator: ", "))" }
+        return nil
     }
 
     /// Error message for a node whose value is an error, else nil.
@@ -218,7 +230,8 @@ public final class Calculator {
         guard let i = byId[n.id.lowercased()] else { return nil }
         if n.kind == .value { return value(at: i).error }
         if n.kind == .table, let t = n.table {
-            for r in 0..<t.rowCount { for c in 0..<t.columnCount { if let e = cell(i, r, c).error { return FormulaError(e.code, "\(TableData.columnName(c))\(r + 1): \(e.message)") } } }
+            let columns = t.columnCount
+            for r in 0..<t.rowCount { for c in 0..<columns { if let e = cell(i, r, c).error { return FormulaError(e.code, "\(TableData.columnName(c))\(r + 1): \(e.message)") } } }
         }
         return nil
     }
@@ -323,7 +336,7 @@ public final class Calculator {
         case .table:
             let t = n.table ?? TableData()
             if let c = t.column(named: m) { return column(i, c) }
-            if let a = TableData.parseAddress(m) { return cell(i, a.row, a.col) }
+            if let a = t.address(m), a.row >= 0 { return cell(i, a.row, a.col) }
             if let c = TableData.columnIndex(m), c < t.columnCount { return column(i, c) }
             if lm == "rows" || lm == "count" { return .number(Double(t.rowCount)) }
             let cols = t.columns.enumerated().map { Slug.usable($1) ?? TableData.columnName($0) }.joined(separator: ", ")

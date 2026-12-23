@@ -286,6 +286,25 @@ public enum Display {
         if isCurrencySymbol(u) { return u + s }
         return s + " " + u
     }
+
+    /// What can follow "in" when it means inches.
+    static let sizeWords: Set<String> = ["deep", "depth", "long", "length", "wide", "width", "high", "height", "tall", "thick", "thickness", "diameter", "apart", "of", "per"]
+
+    /// A value inside a sentence, without what the sentence says itself: "{{mats}} mats" is "1,320 mats" and "${{cost}}"
+    /// is "$540", not "1,320 mats mats" and "$$540".
+    static func inSentence(_ shown: String, before: Substring, after: Substring) -> String {
+        var s = Substring(shown)
+        if let sign = s.first, sign.isCurrencySymbol, before.last == sign { s = s.dropFirst() }
+        guard let digit = s.lastIndex(where: { $0.isASCII && $0.isNumber }) else { return String(s) }
+        let unit = s[s.index(after: digit)...].trimmingCharacters(in: .whitespaces).lowercased()
+        guard let first = unit.first, first.isLetter || "%°/".contains(first), !["a", "at", "as"].contains(unit) else { return String(s) }
+        let next = (after.first == "-" ? after.dropFirst() : after.drop { $0 == " " || $0 == "\u{a0}" }).prefix(40).lowercased()
+        // Only what is surely the unit again: "12 in in depth" doesn't need both, "3 in in two days" does.
+        if unit == "in", next.hasPrefix("in "), !sizeWords.contains(String(next.dropFirst(3).prefix { $0.isLetter })) { return String(s) }
+        let forms = [unit, unit + "s"] + (unit.count > 3 && unit.hasSuffix("s") ? [String(unit.dropLast())] : [])
+        let said = forms.contains { f in next.hasPrefix(f) && !(next.dropFirst(f.count).first.map { $0.isLetter || $0.isNumber } ?? false) }
+        return String(said ? s[...digit] : s)
+    }
 }
 
 extension String {

@@ -168,7 +168,8 @@ public struct TableData: Codable, Equatable, Sendable {
     }
 
     public var rowCount: Int { rows.count }
-    public var columnCount: Int { max(columns.count, rows.map(\.count).max() ?? 0) }
+    /// Goes through every row, so ask once, not for each cell.
+    public var columnCount: Int { rows.reduce(columns.count) { max($0, $1.count) } }
 
     public func cell(_ r: Int, _ c: Int) -> String {
         guard r >= 0, r < rows.count, c >= 0, c < rows[r].count else { return "" }
@@ -236,6 +237,16 @@ public struct TableData: Codable, Equatable, Sendable {
         }
         guard let c = columnIndex(letters), let r = Int(digits), r >= 1, r <= 100_000 else { return nil }
         return (r - 1, c)
+    }
+
+    /// The cell at an address in this table: "B2", or a column's heading and a row, "Revenue3". Row 0 (-1 here) is the
+    /// headings. "Qty3" is in the column called Qty if there is one: as letters it's thousands of columns away.
+    public func address(_ text: String) -> (row: Int, col: Int)? {
+        let name = String(text.prefix { !$0.isNumber })
+        guard !name.isEmpty, let r = Int(text.drop { !$0.isNumber }) else { return nil }
+        let lettered = TableData.columnIndex(name.replacingOccurrences(of: "$", with: ""))
+        if let c = lettered, c < columnCount { return (r - 1, c) }
+        return (column(named: name) ?? lettered).map { (r - 1, $0) }
     }
 }
 
@@ -607,13 +618,15 @@ public struct Board: Codable, Equatable, Sendable {
     }
 
     /// Ids close to `ref`, for "did you mean" hints.
-    public func suggestions(for ref: String, limit: Int = 3) -> [String] {
-        let l = ref.lowercased()
+    /// With `slips`, only likely typing slips: same first letter, same digits, at most two letters off. A link may be ahead
+    /// of its node, and for "tf1_concept" a hint to "mr1_concept" would mislead.
+    public func suggestions(for ref: String, limit: Int = 3, slips: Bool = false) -> [String] {
+        let l = ref.lowercased(), digits = l.filter(\.isNumber)
         let scored = nodes.map { n -> (String, Int) in
-            let d = min(Slug.distance(l, n.id.lowercased()), Slug.distance(l, n.title.lowercased()))
-            return (n.id, d)
+            let names = [n.id.lowercased(), n.title.lowercased()].filter { !slips || ($0.first == l.first && $0.filter(\.isNumber) == digits) }
+            return (n.id, names.map { Slug.distance(l, $0) }.min() ?? .max)
         }
-        let maxD = max(2, l.count / 3)
+        let maxD = slips ? 2 : max(2, l.count / 3)
         return scored.filter { $0.1 <= maxD }.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0)
     }
 
