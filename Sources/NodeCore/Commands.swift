@@ -998,7 +998,8 @@ public final class CommandEngine {
         let waiting = ctx.waiting
         ctx.waiting = []
         return waiting.filter { w in
-            guard missing(w.from, w.to, ctx.board) == nil else { return true }
+            guard let a = ctx.board.resolve(w.from), let b = ctx.board.resolve(w.to) else { return true }
+            guard a.id != b.id else { ctx.report.warnings.append("\(a.id) can't link to itself, so that link was left out"); return false }
             _ = try? link(from: w.from, to: w.to, label: w.label, &ctx)
             if w.said { ctx.report.linkedLater.append(w.text) }
             return false

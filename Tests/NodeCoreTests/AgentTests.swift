@@ -392,6 +392,13 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     // Tidy came after the links, so it could use them: what the road leads to is beside it, not under it.
     let b = h.boards["b"]!
     #expect(b.node("runner")!.x > b.node("road")!.x && b.node("footer")!.x > b.node("road")!.x)
+    // One that turns out to go from a node to itself isn't said to be made.
+    let itself = e.run(["op": "batch", "board": "b", "ops": [
+        ["op": "connect", "links": [["from": "rig", "to": "The rig"], ["from": "rig", "to": "road"]]],
+        ["op": "add", "id": "rig", "title": "The rig"],
+    ]])
+    #expect(itself.message.contains("Linked 1 once its node was there: rig → road."), "\(itself.message)")
+    #expect(itself.warnings == ["rig can't link to itself, so that link was left out"], "\(itself.warnings)")
     // A hint only for a likely slip: another machine's node isn't what was meant.
     let ahead = e.run(["op": "add", "board": "b", "id": "note", "title": "Note", "links": ["bunner", "runnr", "runner_2"]])
     #expect(ahead.ok && ahead.message.contains("note → bunner; note → runnr (did you mean 'runner'?); note → runner_2."), "\(ahead.message)")
