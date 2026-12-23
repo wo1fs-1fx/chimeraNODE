@@ -461,7 +461,7 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
 @Test func aUnitTheTextSaysIsntSaidTwice() {
     var b = Board(id: "b", title: "B")
     for (id, input, unit) in [("mats", "=5280/4", "mats"), ("road", "16", "ft"), ("depth", "12-18", "in"), ("price", "$115", "/kWh"), ("cost", "$540", ""),
-                              ("share", "59%", ""), ("area", "5000", "m²"), ("typed", "28,000 lb", ""), ("later", "TBD", "ft"), ("both", "3–4", "structures")] {
+                              ("line", "~888", "mi"), ("base", "36", "t"), ("share", "59%", ""), ("area", "5000", "m²"), ("typed", "28,000 lb", ""), ("later", "TBD", "ft"), ("both", "3–4", "structures")] {
         var n = Node(id: id, kind: .value, title: id)
         n.input = input
         n.unit = unit.isEmpty ? nil : unit
@@ -481,7 +481,11 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     #expect(say("{{mats}} matter") == "1,320 mats matter" && say("{{mats}} - mats are wood") == "1,320 mats - mats are wood")
     #expect(say("moved {{depth}} in two days") == "moved 12-18 in in two days")
     #expect(say("at {{depth}} in depth, {{depth}} in deep; {{depth}} in.") == "at 12-18 in depth, 12-18 in deep; 12-18 in.")
-    #expect(say("{{road}} feet, {{cost}}") == "16 ft feet, $540")
+    // The unit in other words is the unit again, if it's surely the same one: a "t" may not be a "ton".
+    #expect(say("{{road}} feet, a {{road}}-foot road, {{line}} miles of line, {{share}} percent") == "16 feet, a 16-foot road, ~888 miles of line, 59 percent")
+    #expect(say("{{base}} tons, {{base}} tonnes, {{line}} milestones") == "36 t tons, 36 tonnes, ~888 mi milestones")
+    // Neither is "~", when the value brings its own.
+    #expect(say("~{{line}} a year, about {{line}}") == "~888 mi a year, about ~888 mi")
     // A range has its unit; words don't get one.
     #expect(say("{{depth}} deep, {{both}} a mile, {{later}}") == "12-18 in deep, 3–4 structures a mile, TBD")
 }
@@ -569,6 +573,63 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
                       ("$4.5 billion", 4.5e9), ("2 Million", 2e6), ("3.5 million tons", 3.5e6), ("$5million", 5e6), ("12 %", 0.12), ("7 thousandths", 7)] {
         #expect(Literal.number(text) == n, "\(text)")
     }
+}
+
+@Test func aboutSoMuchIsANumber() {
+    for (text, n) in [("~1,800", 1800), ("≈ 300", 300), ("~$4.5B", 4.5e9), ("~12%", 0.12), ("~5 kWh", 5), ("~-3", -3)] { #expect(Literal.number(text) == n, "\(text)") }
+    for text in ["~", "~~5", "~3,970 kg front / 2,830 kg side (confirm)", "~ish", "5~6", "~5-6"] { #expect(Literal.number(text) == nil, "\(text)") }
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    // Qwen4's table: the total came to 3,417, without a word about the two it left out.
+    let r = e.run(["op": "add", "board": "b", "nodes": [
+        ["kind": "table", "id": "lines", "title": "Lines", "columns": ["Grid", "Miles"], "rows": [["ERCOT", "2,468"], ["MISO", "~1,800"], ["SPP", "949"], ["PJM", "~300"], ["Total", "=SUM(B1:B4)"]]],
+        ["kind": "value", "id": "need", "title": "Need", "input": "~5,000", "unit": "mi"],
+        ["kind": "value", "id": "capex", "title": "Capex", "input": "~$725B", "format": "compact"],
+        ["kind": "value", "id": "mat", "title": "Mat", "input": "~540", "unit": "$"],
+        ["kind": "value", "id": "twice", "title": "Twice", "input": "=need*2"],
+    ]])
+    #expect(r.ok && r.warnings.isEmpty, "\(r.message) \(r.warnings)")
+    let b = h.boards["b"]!, calc = Calculator(board: b)
+    #expect(calc.displayCell(b.node("lines")!, 4, 1) == "5,517" && calc.displayCell(b.node("lines")!, 1, 1) == "~1,800")
+    #expect(["need", "capex", "mat", "twice"].map { calc.display(b.node($0)!) } == ["~5,000 mi", "~$725B", "~$540", "10,000"])
+    func shown(_ input: String, _ unit: String?, _ format: String? = nil) -> String {
+        var n = Node(id: "x", kind: .value, title: "X")
+        (n.input, n.unit, n.format) = (input, unit, format)
+        var b = Board(id: "x", title: "X")
+        b.nodes = [n]
+        return Calculator(board: b).display(n)
+    }
+    #expect([shown("~$540", "$"), shown("~$115", "$/kWh"), shown("≈ 300", "€"), shown("~12", "%"), shown("~2", "×"), shown("~5,000 mi", "mi")] == ["~$540", "~$115/kWh", "≈ €300", "~12%", "~2×", "~5,000 mi"])
+    #expect([shown("~1800", "mi", "number"), shown("~$725B", "$", "currency"), shown("~12%", nil, "percent"), shown("~1,234.5", nil, "compact")] == ["~1,800 mi", "~$725,000,000,000", "~12%", "~1.2K"])
+}
+
+@Test func aBatchKeepsNodesSentAsSteps() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    // Qwen4 closed the list of nodes after two, so the rest came as steps with no op. It cost the whole batch, twice.
+    let r = e.run(["op": "batch", "board": "b", "ops": [
+        ["op": "add", "nodes": [["kind": "group", "title": "Footers"], ["kind": "note", "id": "parts", "title": "Parts", "group": "Footers"]]],
+        ["kind": "value", "id": "weight", "title": "Weight", "input": "80,985", "unit": "lb", "group": "Footers"],
+        ["kind": "note", "id": "modes", "title": "Modes", "group": "Footers", "links": [["to": "weight", "label": "uses"]]],
+        ["from": "parts", "to": "weight", "label": "weighs"],
+        ["op": "log", "text": "Footers done"],
+    ]])
+    #expect(r.ok && !r.message.contains("FAILED"), "\(r.message)")
+    #expect(r.warnings == ["3 steps had no op: the nodes and links in them were added"], "\(r.warnings)")
+    let b = h.boards["b"]!
+    #expect(b.nodes.count == 4 && b.node("weight")?.group == b.node("parts")?.group && b.node("weight")?.group != nil)
+    #expect(Set(b.edges.map { "\($0.from)>\($0.to) \($0.label ?? "")" }) == ["modes>weight uses", "parts>weight weighs"])
+    // A step that can't run costs only itself, unless the batch asked for all or nothing.
+    let steps: JSON = [["op": "add", "title": "Kept"], ["op": "open_the_pod_bay_doors"], ["text": "?"], ["title": "Two of them", "ids": ["parts"]]]
+    let some = e.run(["op": "batch", "board": "b", "ops": steps])
+    #expect(some.ok && h.boards["b"]!.node("kept") != nil && h.boards["b"]!.nodes.count == 5, "\(some.message)")
+    #expect(some.message.contains("2. FAILED: 'open_the_pod_bay_doors' can't run inside a batch") && some.message.contains("3. FAILED: say what to do"), "\(some.message)")
+    #expect(some.warnings.contains { $0.hasPrefix("step 4 (no op): say what to do") } && some.message.contains("3 steps failed; the rest were saved."), "\(some.warnings)")
+    let before = h.boards["b"]!
+    let all = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "add", "title": "Not kept"], ["text": "?"]]])
+    #expect(!all.ok && all.message.contains("(step 2, no op; nothing was changed)") && h.boards["b"]! == before, "\(all.message)")
+    let none = e.run(["op": "batch", "board": "b", "ops": [["op": "nope"]]])
+    #expect(!none.ok && none.message.hasSuffix("Nothing was changed.") && !none.message.contains("saved"), "\(none.message)")
 }
 
 @Test func aListCanBeOneThingOrText() throws {

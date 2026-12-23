@@ -132,7 +132,7 @@ brick).
 
 Value `format`: `number`, `percent`, `currency` (`unit` is the symbol, default `$`), `compact` (1.2M),
 `scientific`. Literals keep what you typed unless you set a format: `"$4.5B"` shows as `$4.5B` and
-counts as 4,500,000,000. A currency sign or unit typed with the number stays when you do set one: `"$725B"`
+counts as 4,500,000,000, and `"~1,800"` counts as 1,800. A currency sign or unit typed with the number stays when you do set one: `"$725B"`
 as compact is `$725B`, and `"$115"` as currency with the unit `/kWh` is `$115/kWh`.
 
 ## Formulas

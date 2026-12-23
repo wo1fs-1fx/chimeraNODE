@@ -406,18 +406,26 @@ public final class CommandEngine {
             throw CommandError("batch needs \"ops\": a list of commands like [{\"op\": \"add\", …}, {\"op\": \"connect\", …}].")
         }
         let names = ops.map { Ops.canonical($0.first("op", "cmd", "command", "action")?.text ?? "") }
-        for (k, n) in names.enumerated() where !Ops.mutating.contains(n) && !Ops.reading.contains(n) {
-            throw CommandError("batch step \(k + 1): '\(n)' can't run inside a batch (only board changes and reads can).")
-        }
-        return try mutate(ops, ops: names, actor: actor, atomic: req["atomic"]?.bool ?? false, boardRequest: req)
+        let meant = zip(names, ops).map { $0.isEmpty ? CommandEngine.opMeant(by: $1) : $0 }
+        let guessed = zip(names, meant).filter { $0.isEmpty && !$1.isEmpty }.count
+        let note = "\(guessed) step\(guessed == 1 ? "" : "s") had no op: the nodes and links in \(guessed == 1 ? "it" : "them") were added"
+        return try mutate(ops, ops: meant, actor: actor, atomic: req["atomic"]?.bool ?? false, boardRequest: req, warnings: guessed > 0 ? [note] : [])
+    }
+
+    /// What a batch's step without an op is for. It's usually a node or a link whose list was closed too early, and that
+    /// slip shouldn't cost an agent the whole batch.
+    static func opMeant(by step: JSON) -> String {
+        if step.first("from") != nil, step.first("to") != nil { return "connect" }
+        return step.first("kind", "title", "nodes") != nil && step["ids"] == nil ? "add" : ""
     }
 
     /// Applies steps to one board and saves once.
-    func mutate(_ steps: [JSON], ops: [String], actor: String, atomic: Bool, boardRequest: JSON? = nil) throws -> CommandResult {
+    func mutate(_ steps: [JSON], ops: [String], actor: String, atomic: Bool, boardRequest: JSON? = nil, warnings: [String] = []) throws -> CommandResult {
         let id = try resolveBoard(boardRequest ?? steps[0])
         let previous = try host.loadBoard(id)
         var ctx = Context(board: previous, actor: actor)
         ctx.strict = atomic && boardRequest != nil
+        ctx.report.warnings = warnings
         var messages: [String] = []
         var failures: [String] = []
         // One call changes one board: a step or a node meant for another one is refused, not put on this one.
@@ -439,13 +447,13 @@ public final class CommandEngine {
                 let m = try apply(ops[k], step, &ctx)
                 messages.append(steps.count > 1 ? "\(k + 1). \(m)" : m)
             } catch {
-                let text = (error as? CommandError)?.message ?? "\(error)"
+                let text = (error as? CommandError)?.message ?? "\(error)", op = ops[k].isEmpty ? "no op" : ops[k]
                 if atomic {
-                    let where_ = steps.count > 1 ? " (step \(k + 1), \(ops[k]); nothing was changed)" : ""
+                    let where_ = steps.count > 1 ? " (step \(k + 1), \(op); nothing was changed)" : ""
                     throw CommandError(text + where_)
                 }
                 ctx = saved
-                failures.append("step \(k + 1) (\(ops[k])): \(text)")
+                failures.append("step \(k + 1) (\(op)): \(text)")
                 messages.append("\(k + 1). FAILED: \(text)")
             }
         }
@@ -469,7 +477,7 @@ public final class CommandEngine {
             try host.saveBoard(board, previous: previous, actor: actor, summary: ctx.report.summary)
         }
         var msg = messages.joined(separator: "\n")
-        if !failures.isEmpty { msg += "\n\(failures.count) step\(failures.count == 1 ? "" : "s") failed; the rest were saved." }
+        if !failures.isEmpty { msg += failures.count == steps.count ? "\nNothing was changed." : "\n\(failures.count) step\(failures.count == 1 ? "" : "s") failed; the rest were saved." }
         let later = ctx.report.linkedLater
         if !later.isEmpty { msg += "\nLinked \(later.count) once \(later.count == 1 ? "its node was" : "their nodes were") there: \(later.joined(separator: "; "))." }
         if !unmade.isEmpty {
@@ -535,7 +543,8 @@ public final class CommandEngine {
         case "get_node": return try opGetNode(req, &ctx)
         case "values": return opValues(&ctx)
         case "read_board": return try opRead(req, &ctx)
-        default: throw CommandError("'\(op)' is not a board op.")
+        case "": throw CommandError("say what to do, like {\"op\": \"add\", …}")
+        default: throw CommandError("'\(op)' can't run inside a batch (only board changes and reads can)")
         }
     }
 

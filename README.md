@@ -27,7 +27,7 @@ In Excel the logic hides inside cells: you click one to find out what feeds it. 
 cell on a canvas as a **node**, and draws the links. A formula like `=revenue - costs` is a green wire
 from *revenue* and *costs* into the result, so you can read how a model works by looking at it.
 
-- **Values and formulas.** A value node holds what you type (`42`, `$4.5B`, `12%`, `300k`, `132 kWh`) or a
+- **Values and formulas.** A value node holds what you type (`42`, `$4.5B`, `12%`, `300k`, `~1,800`, `132 kWh`) or a
   formula (`=CHANGE(price_2023, price_2024)`). Formulas use Excel's functions and recalculate as you type.
 - **Tables.** Small spreadsheets inside a node, with A1-style cell formulas. Paste rows from Excel or
   Numbers onto the canvas and they become a table. Formulas reach into them: `=SUM(sales.revenue)`.

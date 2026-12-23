@@ -43,13 +43,15 @@ public enum Literal {
         return .text(t)
     }
 
-    /// The number in a text, or nil when the text is not a number (with an optional currency
+    /// The number in a text, or nil when the text is not a number (with an optional ~, currency
     /// sign, thousands commas, a %, a k/M/B/T multiplier, or a short unit after a space).
     public static func number(_ text: String) -> Double? { typed(text)?.value }
 
     /// A number as it was typed: "$4.5B" has a sign and a multiplier, "132 kWh" a unit.
     struct Typed {
         var value: Double
+        /// "~" or "≈". It's still the number to count with: a total that skipped "~1,800" would be wrong without a word.
+        var about = ""
         var sign: String?
         var percent = false
         var multiplied = false
@@ -59,7 +61,9 @@ public enum Literal {
     static func typed(_ text: String) -> Typed? {
         var sign: String?
         var s = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard !s.isEmpty else { return nil }
+        let about = s.prefix { "~≈".contains($0) }
+        s = s.dropFirst(about.count).drop(while: { $0 == " " })
+        guard !s.isEmpty, about.count < 2 else { return nil }
         var negative = false
         if s.hasPrefix("("), s.hasSuffix(")") { negative = true; s = s.dropFirst().dropLast() }
         if s.hasPrefix("-") || s.hasPrefix("−") { negative.toggle(); s = s.dropFirst() } else if s.hasPrefix("+") { s = s.dropFirst() }
@@ -92,7 +96,7 @@ public enum Literal {
             }
         }
         guard let plain = removingThousands(digits), let number = Double(plain) else { return nil }
-        var out = Typed(value: number, sign: sign)
+        var out = Typed(value: number, about: String(about), sign: sign)
 
         var rest = s[idx...]
         let word = rest.drop(while: { $0.isWhitespace })
@@ -279,6 +283,11 @@ public enum Display {
 
     static func withUnit(_ s: String, _ unit: String?) -> String {
         guard let u = unit else { return s }
+        // "~540" with the unit "$" is "~$540".
+        if let c = s.first, "~≈".contains(c) {
+            let number = s.dropFirst().drop { $0 == " " }
+            return s.prefix(s.count - number.count) + withUnit(String(number), u)
+        }
         if u == "%" || u.hasPrefix("/") || u == "×" || u == "x" { return s + u }
         // The sign may be there already: "$115" with the unit "$" or "$/kWh".
         let slash = u.firstIndex(of: "/") ?? u.endIndex, sign = String(u[..<slash])
@@ -290,18 +299,26 @@ public enum Display {
     /// What can follow "in" when it means inches.
     static let sizeWords: Set<String> = ["deep", "depth", "long", "length", "wide", "width", "high", "height", "tall", "thick", "thickness", "diameter", "apart", "of", "per"]
 
+    /// Units written out: "888 mi" before "miles" is "888 miles". Only what is surely the same (a "t" may not be a "ton").
+    static let unitWords: [String: [String]] = [
+        "mi": ["mile"], "ft": ["foot", "feet"], "in": ["inch", "inches"], "yd": ["yard"], "km": ["kilometer", "kilometre"], "m": ["meter", "metre"],
+        "cm": ["centimeter", "centimetre"], "mm": ["millimeter", "millimetre"], "lb": ["pound"], "lbs": ["pound"], "kg": ["kilogram", "kilo"], "t": ["tonne"],
+        "gal": ["gallon"], "h": ["hour"], "hr": ["hour"], "hrs": ["hour"], "min": ["minute"], "sec": ["second"], "yr": ["year"], "yrs": ["year"], "mo": ["month"],
+        "%": ["percent", "per cent"], "gw": ["gigawatt"], "mw": ["megawatt"], "kw": ["kilowatt"], "kv": ["kilovolt"], "hp": ["horsepower"], "ac": ["acre"],
+    ]
+
     /// A value inside a sentence, without what the sentence says itself: "{{mats}} mats" is "1,320 mats" and "${{cost}}"
     /// is "$540", not "1,320 mats mats" and "$$540".
     static func inSentence(_ shown: String, before: Substring, after: Substring) -> String {
         var s = Substring(shown)
-        if let sign = s.first, sign.isCurrencySymbol, before.last == sign { s = s.dropFirst() }
+        if let sign = s.first, sign.isCurrencySymbol || "~≈".contains(sign), before.last == sign { s = s.dropFirst() }
         guard let digit = s.lastIndex(where: { $0.isASCII && $0.isNumber }) else { return String(s) }
         let unit = s[s.index(after: digit)...].trimmingCharacters(in: .whitespaces).lowercased()
         guard let first = unit.first, first.isLetter || "%°/".contains(first), !["a", "at", "as"].contains(unit) else { return String(s) }
         let next = (after.first == "-" ? after.dropFirst() : after.drop { $0 == " " || $0 == "\u{a0}" }).prefix(40).lowercased()
         // Only what is surely the unit again: "12 in in depth" doesn't need both, "3 in in two days" does.
         if unit == "in", next.hasPrefix("in "), !sizeWords.contains(String(next.dropFirst(3).prefix { $0.isLetter })) { return String(s) }
-        let forms = [unit, unit + "s"] + (unit.count > 3 && unit.hasSuffix("s") ? [String(unit.dropLast())] : [])
+        let forms = [unit, unit + "s"] + (unit.count > 3 && unit.hasSuffix("s") ? [String(unit.dropLast())] : []) + (unitWords[unit] ?? []).flatMap { [$0, $0 + "s"] }
         let said = forms.contains { f in next.hasPrefix(f) && !(next.dropFirst(f.count).first.map { $0.isLetter || $0.isNumber } ?? false) }
         return String(said ? s[...digit] : s)
     }

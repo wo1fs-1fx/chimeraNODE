@@ -185,7 +185,7 @@ public final class Calculator {
             // Typed, then given a format or decimals: what was typed around the number stays ("$725B" compact is $725B).
             if let t = Literal.typed(raw) {
                 let kept: ValueFormat = format != .auto ? format : (t.percent ? .percent : (t.multiplied ? .compact : .auto))
-                return Display.number(t.value, format: kept, decimals: n.decimals, unit: unit ?? t.unit, sign: t.sign)
+                return t.about + Display.number(t.value, format: kept, decimals: n.decimals, unit: unit ?? t.unit, sign: t.sign)
             }
         }
         return Display.string(value(at: i), format: format, decimals: n.decimals, unit: n.unit)
