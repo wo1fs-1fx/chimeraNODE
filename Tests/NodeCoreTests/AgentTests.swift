@@ -89,8 +89,12 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     let mangled = e.run(["op": "update", "board": "b", "id": "cap", "body_": "From the chart"])
     #expect(!mangled.ok && mangled.message.contains("did you mean 'body'?"), "\(mangled.message)")
     #expect(!e.run(["op": "update", "board": "b", "id": "cap", "title": nil]).ok)
-    #expect(!e.run(["op": "update", "board": "b", "nodes": [["id": "cap", "unit": "B"], ["id": "cap"]]]).ok)
-    #expect(h.saves == saves && h.boards["b"]?.node("cap")?.unit == nil)
+    #expect(!e.run(["op": "update", "board": "b", "nodes": [["id": "cap"], ["id": "cap"]]]).ok)
+    #expect(h.saves == saves)
+    // In a list, the ones that do bring something are kept.
+    let some = e.run(["op": "update", "board": "b", "nodes": [["id": "cap", "unit": "B"], ["id": "cap"]]])
+    #expect(some.ok && some.message.contains("Updated 1: cap. 1 couldn't be changed: cap: nothing to change arrived"), "\(some.message)")
+    #expect(h.boards["b"]?.node("cap")?.unit == "B")
     // Fields that arrive but match what's there are fine.
     let same = e.run(["op": "update", "board": "b", "id": "cap", "title": "Capex"])
     #expect(same.ok && same.message.contains("No change to cap"))
@@ -367,6 +371,43 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     let before = h.boards["b"]!
     let a = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "add", "title": "New", "links": ["nowhere"]]]])
     #expect(!a.ok && h.boards["b"]! == before)
+}
+
+@Test func oneBadNodeDoesntCostTheOthers() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    let r = e.run(["op": "add", "board": "b", "nodes": [
+        ["id": "good", "title": "Good", "links": ["photo", "good"]],
+        ["kind": "image", "id": "photo", "title": "Photo", "file": "/nowhere/photo.jpg", "group": "Photos"],
+        ["id": "also", "title": "Also good", "group": "Notes"],
+    ]])
+    #expect(r.ok && r.message.contains("Added 2: good, also. 1 couldn't be added; the rest were: photo: no picture at /nowhere/photo.jpg"), "\(r.message)")
+    #expect(r.message.contains("Not linked") && r.message.contains("good → photo"), "\(r.message)")
+    #expect(r.warnings.contains { $0.contains("good can't link to itself") }, "\(r.warnings)")
+    #expect(h.boards["b"]!.nodes.map(\.id).sorted() == ["also", "good", "notes"])   // and no empty section "Photos" either
+    // The same for a list of changes.
+    let u = e.run(["op": "update", "board": "b", "nodes": [["id": "good", "title": "Better"], ["id": "goood", "title": "?"], ["id": "also", "color": "green"]]])
+    #expect(u.ok && u.message.contains("Updated 2: good, also. 1 couldn't be changed: no node 'goood'"), "\(u.message)")
+    // One on its own is an error, and so is one in a batch that asked for all or nothing.
+    let one = e.run(["op": "add", "board": "b", "kind": "image", "title": "Photo", "file": "/nowhere/photo.jpg"])
+    #expect(!one.ok && one.message.hasPrefix("no picture at"), "\(one.message)")
+    let before = h.boards["b"]!
+    let all = e.run(["op": "batch", "board": "b", "atomic": true, "ops": [["op": "add", "nodes": [["title": "New"], ["kind": "image", "title": "Photo", "file": "/nowhere/photo.jpg"]]]]])
+    #expect(!all.ok && h.boards["b"]! == before, "\(all.message)")
+    let none = e.run(["op": "update", "board": "b", "nodes": [["id": "x1", "title": "?"], ["id": "x2", "title": "?"]]])
+    #expect(!none.ok && none.message.contains("no node 'x1'") && none.message.contains("no node 'x2'"), "\(none.message)")
+}
+
+@Test func aSectionWithNodesInItStaysASection() {
+    let (e, h) = engine()
+    _ = e.run(["op": "create_board", "title": "B"])
+    _ = e.run(["op": "add", "board": "b", "nodes": [["kind": "group", "title": "Costs"], ["title": "Rent", "group": "Costs"], ["kind": "group", "title": "Empty"]]])
+    for change in [["columns": ["A", "B"]], ["kind": "note"], ["formula": "1+1"], ["csv": "A,B"]] as [[String: JSON]] {
+        let r = e.run(.object(change.merging(["op": "update", "board": "b", "id": "costs"]) { a, _ in a }))
+        #expect(!r.ok && r.message.contains("costs is a section with nodes in it") && r.message.contains("\"group\": \"costs\""), "\(r.message)")
+    }
+    #expect(h.boards["b"]!.node("costs")?.kind == .group && h.boards["b"]!.node("rent")?.group == "costs")
+    #expect(e.run(["op": "update", "board": "b", "id": "empty", "kind": "note"]).ok && h.boards["b"]!.node("empty")?.kind == .note)
 }
 
 @Test func pinnedSectionsTakeTheirTurnInTheReadingOrder() {

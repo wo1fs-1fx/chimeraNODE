@@ -204,6 +204,18 @@ final class BoardModel: ObservableObject {
         }
     }
 
+    /// Makes a node another kind. What's inside a section moves up out of it, as with Ungroup.
+    func changeKind(_ id: String, to kind: NodeKind) {
+        change("Change Kind") { b in
+            guard let i = b.index(of: id), b.nodes[i].kind != kind else { return }
+            if b.nodes[i].kind == .group { for k in b.nodes.indices where b.nodes[k].group == id { b.nodes[k].group = b.nodes[i].group } }
+            b.nodes[i].kind = kind
+            if kind == .table && b.nodes[i].table == nil { b.nodes[i].table = TableData() }
+            if kind == .group { b.nodes[i].w = b.nodes[i].w ?? 420; b.nodes[i].h = b.nodes[i].h ?? 260 }
+            b.nodes[i].updated = Date()
+        }
+    }
+
     @discardableResult
     func addNode(_ kind: NodeKind, at p: CGPoint, title: String = "", in group: String? = nil, input: String? = nil, select: Bool = true) -> String {
         var newId = ""

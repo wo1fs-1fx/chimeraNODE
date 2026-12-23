@@ -25,7 +25,8 @@ aren't held to a schema like this, so none of these faults show up when Claude t
    field gets a warning with the right name.
 5. **Don't let one bad item cost the whole call.** One link to a node that didn't exist yet refused everything sent
    with it: two calls of about 3,850 tokens each in one job, a minute and a half of writing. Now the rest is kept and
-   the reply lists the links still to make.
+   the reply lists the links still to make. The same goes for a picture that can't be found, or a change to a node that
+   isn't there.
 6. **Make the short form of a big result the default, and say that it's shorter.** Reading a 161-node board as JSON took
    59,019 tokens, and Qwen4 chose JSON for 5 of its 9 reads. Without spacing, positions and dates it takes 19,257. The
    plain outline takes 14,212.

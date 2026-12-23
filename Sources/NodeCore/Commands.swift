@@ -4,6 +4,11 @@ public struct CommandError: Error, CustomStringConvertible {
     public var message: String
     public init(_ message: String) { self.message = message }
     public var description: String { message }
+    /// The message as part of a list: with the name of the node it's about, unless it says it, and no full stop.
+    func about(_ name: String) -> String {
+        let said = message.hasSuffix(".") ? String(message.dropLast()) : message
+        return said.hasPrefix(name) || said.contains("'\(name)'") ? said : "\(name): \(said)"
+    }
 }
 
 /// Whoever holds the boards: the running app (live, with undo) or the board files.
@@ -204,6 +209,8 @@ public final class CommandEngine {
         var newGroups: Set<String> = []
         /// Links to a node that isn't there (yet): tried again once every step has run.
         var waiting: [Waiting] = []
+        /// The batch asked for all or nothing, so a node that can't be made is an error rather than a note.
+        var strict = false
     }
 
     /// A link as it was asked for.
@@ -402,6 +409,7 @@ public final class CommandEngine {
         let id = try resolveBoard(boardRequest ?? steps[0])
         let previous = try host.loadBoard(id)
         var ctx = Context(board: previous, actor: actor)
+        ctx.strict = atomic && boardRequest != nil
         var messages: [String] = []
         var failures: [String] = []
         // One call changes one board: a step or a node meant for another one is refused, not put on this one.
@@ -432,11 +440,11 @@ public final class CommandEngine {
             }
         }
         // A link that still has no node to go to is reported. It's an error only if it was all there was to do, or if a
-        // batch asked for all or nothing (a command on its own always runs that way).
-        let unmade = settle(&ctx), inBatch = boardRequest != nil
+        // batch asked for all or nothing.
+        let unmade = settle(&ctx)
         let nothingElse = ctx.board == previous && failures.isEmpty && ctx.report.logText == nil
-        if let w = unmade.first, let why = missing(w.from, w.to, ctx.board), nothingElse || (atomic && inBatch) {
-            throw CommandError(why + (inBatch ? " (nothing was changed)" : ""))
+        if let w = unmade.first, let why = missing(w.from, w.to, ctx.board), nothingElse || ctx.strict {
+            throw CommandError(why + (boardRequest != nil ? " (nothing was changed)" : ""))
         }
         placeNewNodes(&ctx)
         var board = ctx.board
@@ -584,7 +592,7 @@ public final class CommandEngine {
         guard !specs.isEmpty else { throw CommandError("add needs nodes: [{\"kind\": \"note\", \"title\": \"…\"}].") }
         let dedupe = req["dedupe"]?.bool ?? true
         var made: [(String, JSON)] = []
-        var added: [String] = [], updated: [String] = [], blank: [String] = [], same = 0
+        var added: [String] = [], updated: [String] = [], blank: [String] = [], failed: [String] = [], same = 0
         for (k, raw) in specs.enumerated() {
             guard case .object = raw else { throw CommandError("node \(k + 1) is not an object.") }
             let (spec, unknown) = fields(of: raw)
@@ -595,13 +603,21 @@ public final class CommandEngine {
                 blank.append(name)
                 continue
             }
-            let r = try addOne(spec, dedupe: spec["dedupe"]?.bool ?? dedupe, &ctx)
-            made.append((r.id, spec))
-            if r.isNew { added.append(r.id) } else if r.changed { updated.append(r.id) } else { same += 1 }
+            let before = ctx
+            do {
+                let r = try addOne(spec, dedupe: spec["dedupe"]?.bool ?? dedupe, &ctx)
+                made.append((r.id, spec))
+                if r.isNew { added.append(r.id) } else if r.changed { updated.append(r.id) } else { same += 1 }
+            } catch let e as CommandError {
+                // One that can't be made (a picture that isn't there, say) doesn't cost the others.
+                if specs.count == 1 || ctx.strict { throw e }
+                ctx = before
+                failed.append(e.about(name))
+            }
         }
         let empty = blank.isEmpty ? "" : "\(blank.joined(separator: ", ")) had nothing in \(blank.count == 1 ? "it" : "them"), so \(blank.count == 1 ? "it wasn't" : "they weren't") added: give each node at least a title (or a body, input, url, file or rows)"
         guard !made.isEmpty else {
-            throw CommandError(empty + (ctx.report.warnings.isEmpty ? "" : ". " + ctx.report.warnings.joined(separator: "; ")))
+            throw CommandError((failed + [empty].filter { !$0.isEmpty }).joined(separator: "; ") + (ctx.report.warnings.isEmpty ? "" : ". " + ctx.report.warnings.joined(separator: "; ")))
         }
         // Links and members after every node exists, so nodes in one add can refer to each other.
         for (id, spec) in made {
@@ -613,6 +629,7 @@ public final class CommandEngine {
         if !updated.isEmpty { parts.append("Updated \(updated.count) that already existed: \(updated.joined(separator: ", "))") }
         if same > 0 { parts.append("\(same) already up to date") }
         if !blank.isEmpty { parts.append(empty) }
+        if !failed.isEmpty { parts.append("\(failed.count) couldn't be added; the rest \(made.count == 1 ? "was" : "were"): \(failed.joined(separator: "; "))") }
         return parts.joined(separator: ". ") + "."
     }
 
@@ -681,8 +698,16 @@ public final class CommandEngine {
     @discardableResult
     func applyFields(_ s: JSON, _ n: inout Node, _ ctx: inout Context, isNew: Bool) throws -> Bool {
         let before = n
-        if let k = s.first("kind", "type")?.text, let kind = NodeKind.parse(k), kind != n.kind {
+        /// Makes the node another kind. A section with nodes in it stays one, or they'd be left in nothing.
+        func become(_ kind: NodeKind) throws {
+            guard kind != n.kind else { return }
+            if n.kind == .group, ctx.board.nodes.contains(where: { $0.group == n.id }) {
+                throw CommandError("\(n.id) is a section with nodes in it, so it can't become a \(kind.rawValue). To put a \(kind.rawValue) in it, add one with \"group\": \"\(n.id)\"")
+            }
             n.kind = kind
+        }
+        if let k = s.first("kind", "type")?.text, let kind = NodeKind.parse(k), kind != n.kind {
+            try become(kind)
             if kind == .table && n.table == nil { n.table = TableData() }
         }
         if let t = s.first("title", "name", "label", "heading", "question", "claim")?.text {
@@ -705,7 +730,7 @@ public final class CommandEngine {
         if let f = s["formula"]?.text {
             let t = f.trimmingCharacters(in: .whitespaces)
             n.input = t.hasPrefix("=") ? t : "=" + t
-            if n.kind != .value && n.kind != .table { n.kind = .value }
+            if n.kind != .table { try become(.value) }
         }
         if let v = s.first("input", "value") {
             switch v {
@@ -763,14 +788,14 @@ public final class CommandEngine {
                             ? "macOS didn't let chimeraNODE open \(path) (System Settings ▸ Privacy & Security ▸ Files and Folders), or it can't be read"
                             : "\(path) is not a picture chimeraNODE can read")
                     }
+                    try become(.image)
                     n.image = try host.importAsset(ctx.board.id, from: src)
                     n.imageW = size.w
                     n.imageH = size.h
-                    if n.kind != .image { n.kind = .image }
                 } else if let existing = host.assetURL(ctx.board.id, f), FileManager.default.fileExists(atPath: existing.path) {
+                    try become(.image)
                     n.image = f
                     if let size = Store.imageSize(existing) { n.imageW = size.w; n.imageH = size.h }
-                    if n.kind != .image { n.kind = .image }
                 } else {
                     throw CommandError("no picture at \(f) (give the full path of a file on this computer)")
                 }
@@ -779,7 +804,7 @@ public final class CommandEngine {
 
         // Table content
         if s.first("columns", "rows", "csv", "tsv", "table") != nil {
-            if n.kind != .table { n.kind = .table }
+            try become(.table)
             var t = n.table ?? TableData(columns: [], rows: [])
             try fillTable(&t, from: s, replace: true)
             n.table = t
@@ -933,7 +958,9 @@ public final class CommandEngine {
     /// Links two nodes. If one isn't there, the link waits for the end of the command, as a later step may add it: a
     /// link ahead of its node shouldn't cost an agent everything it sent along with it.
     func linkOrWait(_ a: String, _ b: String, _ label: String?, _ ctx: inout Context) throws {
-        if missing(a, b, ctx.board) == nil { try link(from: a, to: b, label: label, &ctx) } else { ctx.waiting.append(Waiting(from: a, to: b, label: label)) }
+        guard let na = ctx.board.resolve(a), let nb = ctx.board.resolve(b) else { ctx.waiting.append(Waiting(from: a, to: b, label: label)); return }
+        if na.id == nb.id, !ctx.strict { ctx.report.warnings.append("\(na.id) can't link to itself, so that link was left out"); return }
+        try link(from: a, to: b, label: label, &ctx)
     }
 
     /// Makes the links that were waiting. Gives back those with an end that never came.
@@ -1014,21 +1041,30 @@ public final class CommandEngine {
 
     func opUpdate(_ req: JSON, _ ctx: inout Context) throws -> String {
         if let list = req.first("nodes", "updates", "items")?.items {
-            var done: [String] = [], same: [String] = []
-            for raw in list {
-                let n = try node(fields(of: raw).spec, ctx, keys: ["id", "node", "target"])
-                let spec = try updateSpec(raw, n.id, &ctx)
-                var copy = n
-                let changed = try applyFields(spec, &copy, &ctx, isNew: false)
-                if let i = ctx.board.index(of: n.id) { ctx.board.nodes[i] = copy }
-                let links = ctx.report.linked.count
-                try applyLinks(spec, from: copy.id, &ctx)
-                try applyMembers(spec, of: copy.id, &ctx)
-                if changed || ctx.report.linked.count > links { done.append(copy.id) } else { same.append(copy.id) }
+            var done: [String] = [], same: [String] = [], failed: [String] = []
+            for (k, raw) in list.enumerated() {
+                let before = ctx
+                do {
+                    let n = try node(fields(of: raw).spec, ctx, keys: ["id", "node", "target"])
+                    let spec = try updateSpec(raw, n.id, &ctx)
+                    var copy = n
+                    let changed = try applyFields(spec, &copy, &ctx, isNew: false)
+                    if let i = ctx.board.index(of: n.id) { ctx.board.nodes[i] = copy }
+                    let links = ctx.report.linked.count
+                    try applyLinks(spec, from: copy.id, &ctx)
+                    try applyMembers(spec, of: copy.id, &ctx)
+                    if changed || ctx.report.linked.count > links { done.append(copy.id) } else { same.append(copy.id) }
+                } catch let e as CommandError {
+                    if list.count == 1 || ctx.strict { throw e }
+                    ctx = before
+                    failed.append(e.about(raw.first("id", "node", "target")?.text ?? "change \(k + 1)"))
+                }
             }
+            guard !(done + same).isEmpty else { throw CommandError(failed.isEmpty ? "update needs nodes: [{\"id\": \"…\", …}]" : failed.joined(separator: "; ")) }
             var parts: [String] = []
             if !done.isEmpty { parts.append("Updated \(done.count): \(done.joined(separator: ", "))") }
             if !same.isEmpty { parts.append("No change to \(same.joined(separator: ", ")) (already like that)") }
+            if !failed.isEmpty { parts.append("\(failed.count) couldn't be changed: \(failed.joined(separator: "; "))") }
             return parts.joined(separator: ". ") + "."
         }
         let n = try node(fields(of: req).spec, ctx, keys: ["id", "node", "target"])

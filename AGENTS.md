@@ -163,8 +163,8 @@ one board; a batch's steps can't go to different ones.
 | `list_boards` | | the boards |
 | `create_board` | `title`, `summary?` | makes a board (or returns the one with that title) |
 | `read_board` | `format?: outline\|markdown\|json`, `detail?` | reads a board, sections in reading order. The outline is the shortest. `json` leaves out positions, dates and authors unless `detail` is true |
-| `add` | `nodes: [ … ]` (or one node's fields) | adds nodes |
-| `update` | `id`, fields… (or `nodes: [ … ]`) | changes nodes |
+| `add` | `nodes: [ … ]` (or one node's fields) | adds nodes; one that can't be made is reported, and the rest are kept |
+| `update` | `id`, fields… (or `nodes: [ … ]`) | changes nodes, the same way |
 | `delete` | `ids`, `with_contents?` | deletes nodes |
 | `connect` | `from`, `to`, `label?` (or `links: [ … ]`) | links nodes |
 | `disconnect` | `from`, `to` (or `edge`) | removes links |

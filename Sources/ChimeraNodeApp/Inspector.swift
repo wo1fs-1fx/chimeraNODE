@@ -266,13 +266,7 @@ struct NodeInspector: View {
                 .foregroundColor(node.isFormula ? .cnGreen : .cnPewter)
             Menu {
                 ForEach(NodeKind.allCases, id: \.self) { k in
-                    Button(k.label) {
-                        model.updateNode(node.id, "Change Kind") { n in
-                            n.kind = k
-                            if k == .table && n.table == nil { n.table = TableData() }
-                            if k == .group { n.w = n.w ?? 420; n.h = n.h ?? 260 }
-                        }
-                    }
+                    Button(k.label) { model.changeKind(node.id, to: k) }
                 }
             } label: {
                 Text(node.isFormula ? "Formula" : node.kind.label)
