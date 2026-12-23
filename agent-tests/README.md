@@ -26,16 +26,19 @@ aren't held to a schema like this, so none of these faults show up when Claude t
 5. **Don't let one bad item cost the whole call.** One link to a node that didn't exist yet refused everything sent
    with it: two calls of about 3,850 tokens each in one job, a minute and a half of writing. Now the rest is kept and
    the reply lists the links still to make. The same goes for a picture that can't be found, or a change to a node that
-   isn't there. Let the steps of a batch come in any order too: Qwen4 sent links ahead of the nodes they go to.
+   isn't there. Let the steps of a batch come in any order too: Qwen4 sent links ahead of the nodes they go to. And take
+   what's clearly meant: it once closed a list of 22 nodes after two, so the other 20 came as steps of the batch with no
+   `op`. That refused the whole batch, 2,800 tokens. Now they're added.
 6. **Make the short form of a big result the default, and say that it's shorter.** Reading a 161-node board as JSON took
    59,019 tokens, and Qwen4 chose JSON for 5 of its 9 reads. Without spacing, positions and dates it takes 19,257. The
    plain outline takes 14,212.
 7. **Don't leave to the guide what the tool can do itself.** The guide said that a live value in a text brings its own
    unit, and showed the wrong way as a warning: `not "{{mats}} mats"`. Qwen4 read it and still wrote the unit again after
-   11 of 24 values ("1,320 mats mats"). Now the app leaves the second one out.
+   11 of 24 values ("1,320 mats mats"). Now the app leaves the second one out: 9 of 26 in the next run.
 8. **Let the reply name what doesn't work.** Qwen4 sent `41*400` without the `=`, so the formula that added it up had an
    error. The reply was a plain "Added 23", and it found out six calls later, when it read the whole board. Now the
-   reply to the call itself names both.
+   reply to the call itself names both. Worst is what goes wrong without an error: "~1,800" in a table was text, `SUM`
+   skips text as Excel does, and a total came to 3,417 instead of 5,517. Now it counts as a number.
 
 `"additionalProperties": true` is not a way round rules 1 and 2. The old tools had it in both places. It didn't let
 undeclared arguments through, and inside lists it's probably what let the mangled names through.
@@ -72,22 +75,25 @@ tests measured. llama.cpp's own notes (`grammars/README.md`) don't mention it, s
 The same request to the same model, with the app's real tools (`qwen_node.py`): turn a 12-page PDF brief with 14 pictures
 and 59 sources into a board.
 
-| | Before | After |
-|---|---|---|
-| Tool calls | 90 | 43 |
-| Tokens written | 62,714 | 35,661 |
-| Minutes answering | 27 | 10 |
-| `update_node` calls that arrived empty | 6 of 6 | 0 of 1 |
-| Pictures linked to at least two notes or numbers | 1 of 14 | 14 of 14 |
-| Sections with an introduction | 0 of 15 | 8 of 8 |
-| Facts from the brief on the board | 104 of 105 | 102 of 105 |
-| Facts linked to the right source | 65 of 74 | 64 of 74 |
-| Web addresses copied exactly | 56 of 59 | 55 of 59 |
+| | Before | After | After, again |
+|---|---|---|---|
+| Tool calls | 90 | 43 | 47 |
+| Tokens written | 62,714 | 35,661 | 37,422 |
+| Minutes answering | 27 | 10 | 10 |
+| `update_node` calls that arrived empty | 6 of 6 | 0 of 1 | 0 of 7 |
+| Pictures with 80 characters of text and two linked notes or numbers | 1 of 14 | 14 of 14 | 13 of 14 |
+| Sections with an introduction | 0 of 15 | 8 of 8 | 8 of 8 |
+| Facts from the brief on the board | 104 of 105 | 102 of 105 | 104 of 105 |
+| Facts linked to the right source | 66 of 74 | 67 of 74 | 72 of 74 |
+| Web addresses copied exactly | 56 of 59 | 55 of 59 | 55 of 59 |
 
-The better tools, and a guide that says how people read a board, made Qwen4 quicker and the board better organised. They
-didn't make it more accurate. These are single runs, and part of the time of "Before" went on reading a long conversation
-again. Rules 7 and 8 come from the run called "After", so it didn't have them yet. Its calls, played back against the app with
-both rules in place, gave no doubled units, and the reply named the broken total at once.
+The better tools, and a guide that says how people read a board, made Qwen4 quicker and the board better organised. How
+much of the brief it got right hardly changed, though the last run linked more facts to the right source. These are single
+runs, and part of the time of "Before" went on reading a long conversation again.
+
+"After" is where rules 7 and 8 come from, so only "After, again" had them. That one in turn showed the list closed too
+early and the total without an error. Played back against the app as it is now, its calls all go through and the total is
+right at once.
 
 ## For tests against Chimera's engines
 
