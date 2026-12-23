@@ -514,6 +514,15 @@ private func sections(_ b: Board) -> [String] { Reading.members(of: nil, in: b).
     }
     #expect(h.boards["b"]!.node("costs")?.kind == .group && h.boards["b"]!.node("rent")?.group == "costs")
     #expect(e.run(["op": "update", "board": "b", "id": "empty", "kind": "note"]).ok && h.boards["b"]!.node("empty")?.kind == .note)
+    // A person can change it in the inspector: what was inside moves up one level.
+    _ = e.run(["op": "add", "board": "b", "nodes": [["kind": "group", "title": "Year"], ["kind": "group", "id": "costs", "title": "Costs", "group": "Year"]]])
+    var b = h.boards["b"]!
+    b.changeKind("costs", to: .table)
+    #expect(b.node("costs")?.kind == .table && b.node("costs")?.table != nil && b.node("rent")?.group == "year")
+    b.changeKind("year", to: .note)
+    #expect(b.node("year")?.kind == .note && b.node("rent")?.group == nil && b.node("costs")?.group == nil)
+    b.changeKind("rent", to: .group)
+    #expect(b.node("rent")?.kind == .group && b.node("rent")?.w == 420)
 }
 
 @Test func pinnedSectionsTakeTheirTurnInTheReadingOrder() {

@@ -685,6 +685,16 @@ public struct Board: Codable, Equatable, Sendable {
         edges.removeAll { ids.contains($0.from) || ids.contains($0.to) }
         for i in nodes.indices { if let g = nodes[i].group, ids.contains(g) { nodes[i].group = nil } }
     }
+
+    /// Makes a node another kind. What's inside a section moves up out of it, as with Ungroup.
+    public mutating func changeKind(_ id: String, to kind: NodeKind) {
+        guard let i = index(of: id), nodes[i].kind != kind else { return }
+        if nodes[i].kind == .group { for k in nodes.indices where nodes[k].group == id { nodes[k].group = nodes[i].group } }
+        nodes[i].kind = kind
+        if kind == .table && nodes[i].table == nil { nodes[i].table = TableData() }
+        if kind == .group { nodes[i].w = nodes[i].w ?? 420; nodes[i].h = nodes[i].h ?? 260 }
+        nodes[i].updated = Date()
+    }
 }
 
 // MARK: - Board list entries
